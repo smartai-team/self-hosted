@@ -1,0 +1,151 @@
+:root {
+  color-scheme: light dark;
+  font:
+    16px/1.5 system-ui,
+    sans-serif;
+  --bg: #f7f8fb;
+  --surface: #fff;
+  --ink: #161d2a;
+  --muted: #4a576c;
+  --line: #c7cfdb;
+  --accent: #234fb8;
+}
+* {
+  box-sizing: border-box;
+}
+body {
+  margin: 0;
+  background: var(--bg);
+  color: var(--ink);
+}
+header,
+main {
+  max-width: 780px;
+  margin: auto;
+  padding: 20px 24px;
+}
+header,
+.heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+header {
+  border-bottom: 1px solid var(--line);
+}
+.brand,
+h1,
+h2 {
+  letter-spacing: -0.035em;
+}
+.brand {
+  font-weight: 750;
+  text-decoration: none;
+  color: var(--ink);
+}
+h1 {
+  font-size: 2.3rem;
+}
+h2 {
+  margin-top: 2rem;
+}
+a {
+  color: var(--accent);
+}
+form,
+article:not(:empty) {
+  padding: 22px;
+  background: var(--surface);
+  border-radius: 12px;
+}
+fieldset {
+  margin: 0;
+  border: 0;
+  padding: 0;
+}
+legend,
+label {
+  font-weight: 600;
+}
+legend {
+  margin-bottom: 12px;
+}
+label {
+  display: block;
+  margin: 0.5rem 0;
+}
+fieldset label {
+  padding: 10px;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+}
+input {
+  margin-right: 10px;
+}
+select,
+textarea,
+button {
+  font: inherit;
+}
+select,
+textarea {
+  width: 100%;
+  padding: 8px;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  color: var(--ink);
+  background: var(--bg);
+}
+button {
+  cursor: pointer;
+  padding: 9px 16px;
+  border: 0;
+  border-radius: 6px;
+  background: var(--accent);
+  color: var(--surface);
+  font-weight: 650;
+  margin: 8px 0;
+}
+button:disabled {
+  opacity: 0.55;
+}
+p,
+small {
+  color: var(--muted);
+}
+#runs button {
+  display: block;
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  background: transparent;
+  color: var(--ink);
+  text-align: left;
+  text-decoration: underline;
+}
+pre {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  font: inherit;
+}
+img,
+iframe {
+  max-width: 100%;
+}
+iframe {
+  width: 100%;
+  height: 420px;
+  background: white;
+  border: 0;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: #12151c;
+    --surface: #1b202a;
+    --ink: #eef1f6;
+    --muted: #bac5d8;
+    --line: #505d71;
+    --accent: #9cbaff;
+  }
+}

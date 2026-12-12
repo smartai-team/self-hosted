@@ -1,30 +1,46 @@
-# Smart AI Teams
+# Smart AI Teams self-hosted edition
 
-Smart AI Teams brings agent chat, app building, image generation, and multi-step Factories into one workspace. This private development snapshot contains shared feature modules. The business installer and workspace application are still in development.
+Run an owner-operated workspace for Chat, Build, Imagine, and Factories on your own server. You supply the server and an OpenAI API key with access to the text and image models. Model providers bill your account for usage.
 
-## Work on the shared modules
+## Install
 
-Use Node.js 24 and run these commands from a clean checkout.
+Install Docker with Compose and OpenSSL. From this checkout run:
 
 ```sh
-npm ci --ignore-scripts
-npm run build
-npm test
+sh deploy/init-env.sh
 ```
 
-The package builds to `dist/`. The modules under `packages/workspace/` implement chat ordering, Build file writes, Imagine image generation, Factory execution, and OpenClaw session handling. Cloud imports reviewed revisions of these modules and supplies its own storage, identity, and billing integrations.
+Open the new `.env` in a local editor and set `OPENAI_API_KEY`. Keep this file private. Then start the workspace:
 
-## Licensing
+```sh
+docker compose up --build -d
+```
 
-The [Smart AI Teams Community License](LICENSE.md) permits free internal business use and paid consulting on client-controlled infrastructure. Selling hosted access requires a commercial agreement. Smart AI Teams uses [OpenClaw](https://github.com/openclaw/openclaw) for agent execution. Its MIT license and attribution are in [third-party notices](THIRD_PARTY_NOTICES.md).
+Open **http://127.0.0.1:3780** and sign in as **owner** using the generated `SAT_OWNER_TOKEN` in your local file. For a remote server, run `ssh -L 3780:127.0.0.1:3780 user@server` from your computer first. The default installation binds only to the server’s loopback interface. A reverse proxy for remote browsers must use HTTPS to protect the owner password.
 
-## Run the private integration checks
+## Choose a runtime
 
-The qualification container runs the shared modules against the pinned OpenClaw gateway and OpenAI. Use a dedicated test key that can call the chat and image models. A full check makes billable requests. It uses a fresh temporary workspace and prints result sizes, statuses, and hashes. It exercises the modules through a test driver with file-backed storage. It does not start the customer workspace UI.
+First launch asks you to choose **OpenClaw**, **Hermes Agent**, or **Smart AI Team Lightweight**. OpenClaw and Hermes have their own bundled gateway containers. Lightweight is a SAT harness that sends text and recent chat history directly to the OpenAI Responses API. It uses no shell tools or agent daemon. All three can use the same provider key.
+
+Change the workspace choice under **Settings**. New chats, Builds, and Factory runs use the saved choice. A running Factory keeps its original runtime through review. Imagine calls the image provider directly. Recent runs preserve replies, HTML previews, images, and Factory results in the workspace volume.
+
+## Operation
+
+Compose provisions one workspace for one trusted owner. Named volumes hold the workspace SQLite database and gateway state. `docker compose stop` stops all services. `docker compose up -d` starts them again. Back up all three volumes while stopped and protect the configuration secrets separately. Deleting the volumes deletes this installation’s data. An interrupted run is marked for attention after restart. Inspect its outcome before submitting a new request that could incur another charge.
+
+The included workspace supports a single chat history, static HTML Builds, PNG images, and an on-demand draft-and-review Factory. The hosted product has additional workflows. Billing and Cloud administration stay in the private Cloud repository.
+
+## Development and qualification
+
+With Node.js 24, run `npm ci --ignore-scripts`, `npm run build`, and `npm test`. Cloud imports reviewed revisions of the modules under `packages/workspace` and provides its own storage, identity, and billing integrations.
+
+The separate qualification driver exercises the shared modules against OpenClaw and OpenAI. It makes billable requests using a dedicated test key:
 
 ```sh
 docker build --file qualification/Dockerfile --tag sat-workspace-qualification .
 printf '%s' "$OPENAI_API_KEY" | docker run --rm -i sat-workspace-qualification
 ```
 
-Pass `--factory-only` after the image name to run only the Factory case. The command does not mount the host filesystem or publish a network port.
+## License
+
+The [Smart AI Teams Community License](LICENSE.md) permits free internal business use and paid consulting on client-controlled infrastructure. Selling hosted access requires a commercial agreement. See [third-party notices](THIRD_PARTY_NOTICES.md) for OpenClaw and Hermes Agent credits.

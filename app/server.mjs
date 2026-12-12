@@ -1,0 +1,223 @@
+import http from "node:http";
+import { createHash, timingSafeEqual } from "node:crypto";
+import { readFile } from "node:fs/promises";
+import { pathToFileURL } from "node:url";
+import {
+  createRuntimeRouter,
+  isRuntimeId,
+  runtimeLabels,
+} from "../dist/runtime/engines.js";
+import { openWorkspace } from "./store.mjs";
+import { execute } from "./actions.mjs";
+
+const hash = (value) => createHash("sha256").update(value).digest();
+const staticFiles = new Map([
+  ["/", ["workspace.html", "text/html"]],
+  ["/settings", ["workspace.html", "text/html"]],
+  ["/workspace.js", ["workspace.js", "text/javascript"]],
+  ["/workspace.css", ["workspace.css", "text/css"]],
+]);
+const uuid =
+  /^[a-f0-9]{8}-[a-f0-9]{4}-4[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$/i;
+
+export function startWorkspace(env = process.env) {
+  if (!env.SAT_OWNER_TOKEN || env.SAT_OWNER_TOKEN.length < 32)
+    throw Error(
+      "Set SAT_OWNER_TOKEN to a random secret of at least 32 characters",
+    );
+  const auth = hash(
+    "Basic " + Buffer.from("owner:" + env.SAT_OWNER_TOKEN).toString("base64"),
+  );
+  const workspace = openWorkspace(env.SAT_DATA_DIR || "./workspace-data");
+  const router = createRuntimeRouter(env);
+  const pending = new Set();
+  const options = () =>
+    Object.entries(runtimeLabels).map(([id, label]) => ({
+      id,
+      label,
+      configured: router.configured(id),
+    }));
+  const server = http.createServer(async (req, res) => {
+    function reply(code, data) {
+      res.writeHead(code, { "Content-Type": "application/json" });
+      res.end(JSON.stringify(data));
+    }
+    res.setHeader("Cache-Control", "no-store");
+    res.setHeader("X-Content-Type-Options", "nosniff");
+    res.setHeader("Referrer-Policy", "no-referrer");
+    res.setHeader(
+      "Content-Security-Policy",
+      "default-src 'none'; script-src 'self'; style-src 'self'; connect-src 'self'; img-src 'self'; frame-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'",
+    );
+    try {
+      if (!timingSafeEqual(auth, hash(req.headers.authorization || ""))) {
+        res.setHeader("WWW-Authenticate", 'Basic realm="Smart AI Teams"');
+        return reply(401, { error: "OWNER_LOGIN_REQUIRED" });
+      }
+      const path = new URL(req.url, "http://localhost").pathname;
+      if (req.method === "GET" && staticFiles.has(path)) {
+        const [name, type] = staticFiles.get(path);
+        const data = await readFile(
+          new URL("./public/" + name, import.meta.url),
+        );
+        res.writeHead(200, { "Content-Type": type + "; charset=utf-8" });
+        return res.end(data);
+      }
+      if (req.method === "GET" && path === "/api/workspace") {
+        const runs = workspace.db
+          .prepare(
+            "SELECT id,feature,runtime,prompt,status,error FROM runs ORDER BY rowid DESC LIMIT 50",
+          )
+          .all();
+        return reply(200, {
+          ...workspace.settings(),
+          options: options(),
+          runs,
+        });
+      }
+      const artifact = path.match(
+        /^\/api\/runs\/([0-9a-f-]+)(?:\/(image|preview))?$/i,
+      );
+      if (req.method === "GET" && artifact) {
+        const run = workspace.get(artifact[1]);
+        if (!run) return reply(404, { error: "RUN_NOT_FOUND" });
+        if (!artifact[2]) return reply(200, run);
+        if (run.status !== "complete")
+          return reply(409, { error: "RUN_INCOMPLETE" });
+        if (artifact[2] === "preview" && run.feature === "build") {
+          res.setHeader(
+            "Content-Security-Policy",
+            "sandbox; default-src 'none'; style-src 'unsafe-inline'; img-src data:; frame-ancestors 'self'; form-action 'none'; base-uri 'none'",
+          );
+          res.writeHead(200, { "Content-Type": "text/html; charset=utf-8" });
+          return res.end(run.result);
+        }
+        if (artifact[2] === "image" && run.feature === "imagine") {
+          const { image } = workspace.db
+            .prepare("SELECT image FROM runs WHERE id=?")
+            .get(run.id);
+          res.writeHead(200, { "Content-Type": "image/png" });
+          return res.end(image);
+        }
+        return reply(404, { error: "ARTIFACT_NOT_FOUND" });
+      }
+      if (
+        req.method !== "POST" ||
+        !["/api/runtime", "/api/runs"].includes(path)
+      )
+        return reply(404, { error: "NOT_FOUND" });
+      if (
+        req.headers.origin &&
+        !["https://" + req.headers.host, "http://" + req.headers.host].includes(
+          req.headers.origin,
+        )
+      )
+        return reply(403, { error: "ORIGIN_REJECTED" });
+      if (
+        req.headers["sec-fetch-site"] === "cross-site" ||
+        req.headers["content-type"]?.split(";")[0] !== "application/json"
+      )
+        return reply(403, { error: "JSON_REQUIRED" });
+      let size = 0;
+      const chunks = [];
+      for await (const chunk of req) {
+        size += chunk.length;
+        if (size > 32000) return reply(413, { error: "REQUEST_TOO_LARGE" });
+        chunks.push(chunk);
+      }
+      let body;
+      try {
+        body = JSON.parse(Buffer.concat(chunks).toString());
+      } catch {
+        return reply(400, { error: "INVALID_JSON" });
+      }
+      if (!body || typeof body !== "object")
+        return reply(400, { error: "INVALID_REQUEST" });
+      if (path === "/api/runtime") {
+        if (!isRuntimeId(body.runtime) || !Number.isSafeInteger(body.revision))
+          return reply(400, { error: "INVALID_RUNTIME" });
+        if (!router.configured(body.runtime))
+          return reply(409, { error: "RUNTIME_NOT_CONFIGURED" });
+        if (!workspace.select(body.runtime, body.revision))
+          return reply(409, { error: "SETTINGS_CHANGED" });
+        return reply(200, workspace.settings());
+      }
+      if (
+        !uuid.test(body.id) ||
+        !["chat", "build", "imagine", "factory"].includes(body.feature) ||
+        typeof body.prompt !== "string" ||
+        !body.prompt.trim() ||
+        body.prompt.length > 6000
+      )
+        return reply(400, { error: "INVALID_RUN" });
+      const prompt = body.prompt.trim();
+      if (!workspace.get(body.id) && pending.size >= 8)
+        return reply(429, { error: "WORKSPACE_BUSY" });
+      if (
+        body.feature === "chat" &&
+        !workspace.get(body.id) &&
+        workspace.db
+          .prepare(
+            "SELECT 1 FROM runs WHERE feature='chat' AND status='running'",
+          )
+          .get()
+      )
+        return reply(409, { error: "CHAT_IN_PROGRESS" });
+      const { added, run } = workspace.admit(body.id, body.feature, prompt);
+      if (!run) return reply(409, { error: "SELECT_RUNTIME_FIRST" });
+      if (run.prompt !== prompt || run.feature !== body.feature)
+        return reply(409, { error: "REQUEST_ID_IN_USE" });
+      if (added) {
+        pending.add(run.id);
+        const started = performance.now();
+        console.info(
+          JSON.stringify({
+            event: "run_started",
+            run: run.id,
+            feature: run.feature,
+            runtime: run.runtime,
+          }),
+        );
+        void execute(workspace, run, router, env)
+          .then(({ text, image }) => {
+            workspace.db
+              .prepare(
+                "UPDATE runs SET status='complete',result=?,image=? WHERE id=?",
+              )
+              .run(text, image || null, run.id);
+          })
+          .catch((err) => {
+            const code = /^[A-Z][A-Z0-9_]{1,70}$/.test(err.message)
+              ? err.message
+              : "RUNTIME_FAILED";
+            workspace.db
+              .prepare("UPDATE runs SET status='attention',error=? WHERE id=?")
+              .run(code, run.id);
+          })
+          .finally(() => {
+            pending.delete(run.id);
+            const saved = workspace.get(run.id);
+            console.info(
+              JSON.stringify({
+                event: "run_finished",
+                run: run.id,
+                status: saved.status,
+                error: saved.error,
+                elapsedMs: Math.round(performance.now() - started),
+              }),
+            );
+          });
+      }
+      return reply(added ? 202 : 200, run);
+    } catch {
+      return reply(500, { error: "WORKSPACE_ERROR" });
+    }
+  });
+  server.on("close", () => {
+    if (!pending.size) workspace.close();
+  });
+  server.listen(Number(env.PORT || 3780), env.SAT_BIND || "127.0.0.1");
+  return server;
+}
+if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href)
+  startWorkspace();

@@ -1,0 +1,50 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <title>Smart AI Teams</title>
+    <link rel="stylesheet" href="/workspace.css" />
+    <script type="module" src="/workspace.js"></script>
+  </head>
+  <body>
+    <header>
+      <a class="brand" href="/">Smart AI Teams</a
+      ><a href="/settings">Settings</a>
+    </header>
+    <main>
+      <section id="setup" hidden>
+        <h1 id="setup-title">Choose your runtime</h1>
+        <form id="runtime-form">
+          <fieldset id="choices"><legend>Workspace runtime</legend></fieldset>
+          <p>
+            Changes apply to new runs. Existing results stay in this workspace.
+          </p>
+          <button type="submit" id="save">Save runtime</button>
+        </form>
+      </section>
+      <section id="workspace" hidden>
+        <div class="heading">
+          <h1>Workspace</h1>
+          <a id="active" href="/settings"></a>
+        </div>
+        <form id="run-form">
+          <label for="feature">Feature</label
+          ><select id="feature">
+            <option value="chat">Chat</option>
+            <option value="build">Build</option>
+            <option value="imagine">Imagine</option>
+            <option value="factory">Factory</option>
+          </select>
+          <label for="prompt">Brief</label
+          ><textarea id="prompt" rows="4" maxlength="6000" required></textarea
+          ><button id="submit" type="submit">Run</button>
+        </form>
+        <h2>Recent runs</h2>
+        <div id="runs"></div>
+        <article id="detail"></article>
+      </section>
+      <p role="status" id="status" aria-live="polite"></p>
+    </main>
+  </body>
+</html>

@@ -1,0 +1,17 @@
+FROM node:24.22.1-bookworm-slim AS build
+WORKDIR /app
+COPY package*.json tsconfig.json ./
+RUN npm ci --ignore-scripts --no-fund --no-audit
+COPY packages ./packages
+RUN npm run build && npm prune --omit=dev --ignore-scripts
+FROM node:24.22.1-bookworm-slim
+WORKDIR /app
+COPY --from=build /app/node_modules ./node_modules
+COPY --from=build /app/dist ./dist
+COPY package.json LICENSE.md THIRD_PARTY_NOTICES.md ./
+COPY packages/workspace/openclaw/LICENSE.openclaw ./packages/workspace/openclaw/
+COPY app ./app
+RUN mkdir /data && chown node:node /data
+USER node
+ENV SAT_BIND=0.0.0.0 SAT_DATA_DIR=/data PORT=3780
+CMD ["node","app/server.mjs"]

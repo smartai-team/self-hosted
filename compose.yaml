@@ -1,0 +1,50 @@
+services:
+  workspace:
+    build: .
+    init: true
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:${SAT_PORT:-3780}:3780"
+    volumes:
+      - workspace:/data
+    environment:
+      SAT_OWNER_TOKEN: ${SAT_OWNER_TOKEN:?Set a workspace owner token}
+      OPENAI_API_KEY: ${OPENAI_API_KEY:?Set your AI provider key}
+      OPENCLAW_BASE_URL: http://openclaw:18789
+      OPENCLAW_GATEWAY_TOKEN: ${OPENCLAW_GATEWAY_TOKEN:?Set an OpenClaw gateway token}
+      HERMES_BASE_URL: http://hermes:8642
+      HERMES_API_KEY: ${HERMES_API_KEY:?Set a Hermes API token}
+  openclaw:
+    image: ghcr.io/openclaw/openclaw:2026.11.10@sha256:230afbdd8344310cac1e2d8e5dfad67315e82f3757692014310e77653639acb0
+    restart: unless-stopped
+    entrypoint: ["/bin/sh", "-ec"]
+    command:
+      - |
+        if [ ! -f /home/node/.openclaw/openclaw.json ]; then
+          umask 077
+          cp /etc/sat/openclaw.json /home/node/.openclaw/openclaw.json
+        fi
+        exec node /app/openclaw.mjs gateway --port 18789
+    volumes:
+      - openclaw:/home/node/.openclaw
+      - ./deploy/openclaw.json:/etc/sat/openclaw.json:ro
+    environment:
+      OPENCLAW_CONFIG_PATH: /home/node/.openclaw/openclaw.json
+      OPENCLAW_GATEWAY_TOKEN: ${OPENCLAW_GATEWAY_TOKEN}
+      OPENAI_API_KEY: ${OPENAI_API_KEY}
+  hermes:
+    image: nousresearch/hermes-agent:v1.0.2@sha256:08cb9e4a747055943ab6e7d9c3940c1a622cd032e7bf2f0c63cf9afcb080158a
+    restart: unless-stopped
+    command: ["gateway", "run"]
+    volumes:
+      - hermes:/opt/data
+      - ./deploy/hermes.yaml:/opt/data/config.yaml:ro
+    environment:
+      OPENAI_API_KEY: ${OPENAI_API_KEY}
+      API_SERVER_ENABLED: "true"
+      API_SERVER_HOST: 0.0.0.0
+      API_SERVER_KEY: ${HERMES_API_KEY}
+volumes:
+  workspace:
+  openclaw:
+  hermes:

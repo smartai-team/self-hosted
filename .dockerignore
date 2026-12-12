@@ -1,0 +1,11 @@
+**
+!package.json
+!package-lock.json
+!tsconfig.json
+!packages/
+!packages/workspace/
+!packages/workspace/**
+!app/
+!app/**
+!LICENSE.md
+!THIRD_PARTY_NOTICES.md
