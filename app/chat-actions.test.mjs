@@ -117,7 +117,7 @@ for (const runtime of ["openclaw", "hermes", "lightweight"]) {
           return { id: child.id, status: child.status };
         },
       );
-      assert.equal(result.text, "started");
+      assert.equal(result.text, "Started child-id. Follow progress and check the result in Recent runs.");
       assert.deepEqual(starts, [["imagine", "test"]]);
       const image = ws.get("child-id");
       assert.equal(image.runtime, runtime);

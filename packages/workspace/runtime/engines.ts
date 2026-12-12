@@ -117,6 +117,7 @@ export function createRuntimeRouter(
           ].join("\n")
         : "";
     let corrections = 0;
+    let correctedAdmission = false;
     // A queued child owns its work. Do not let Hermes spin on repeated
     // admissions or status polls while the independent run is still active.
     const accepted = new Map<string, string>();
@@ -184,13 +185,31 @@ export function createRuntimeRouter(
                 ...(id === "lightweight" ? { parallel_tool_calls: false } : {}),
               }
             : {}),
-          ...(id === "lightweight" && turn.factoryResult ? {
-            text:{format:{type:"json_schema",name:"factory_step",strict:true,schema:{
-              type:"object",additionalProperties:false,required:["outcome","output","handoff","approved"],
-              properties:{outcome:{type:"string",enum:["complete","revise","blocked"]},
-                output:{type:"string"},handoff:{type:"string"},approved:{type:"boolean"}}
-            }}}
-          }:{}),
+          ...(id === "lightweight" && turn.factoryResult
+            ? {
+                text: {
+                  format: {
+                    type: "json_schema",
+                    name: "factory_step",
+                    strict: true,
+                    schema: {
+                      type: "object",
+                      additionalProperties: false,
+                      required: ["outcome", "output", "handoff", "approved"],
+                      properties: {
+                        outcome: {
+                          type: "string",
+                          enum: ["complete", "revise", "blocked"],
+                        },
+                        output: { type: "string" },
+                        handoff: { type: "string" },
+                        approved: { type: "boolean" },
+                      },
+                    },
+                  },
+                },
+              }
+            : {}),
           ...(id === "lightweight" ? { store: false } : {}),
         }),
         signal,
@@ -296,11 +315,16 @@ export function createRuntimeRouter(
           let output;
           if (nonce && accepted.size) {
             const args = JSON.parse(call.arguments);
-            if (accepted.has(call.name + ":" + JSON.stringify(args)) ||
-              (["sat_read_run","sat_factory_receipts"].includes(call.name) &&
-               [...accepted.values()].includes(args?.id))) {
-              return "Started " + [...new Set(accepted.values())].join(", ") +
-                ". Follow progress and check the result in Recent runs.";
+            if (
+              accepted.has(call.name + ":" + JSON.stringify(args)) ||
+              (["sat_read_run", "sat_factory_receipts"].includes(call.name) &&
+                [...accepted.values()].includes(args?.id))
+            ) {
+              return (
+                "Started " +
+                [...new Set(accepted.values())].join(", ") +
+                ". Follow progress and check the result in Recent runs."
+              );
             }
           }
           try {
@@ -334,9 +358,15 @@ export function createRuntimeRouter(
               }),
             );
           }
-          if (nonce && ["sat_start_run","sat_run_operation"].includes(call.name) &&
-              output && typeof output === "object" && "status" in output &&
-              output.status === "running" && "id" in output && typeof output.id === "string") {
+          if (
+            ["sat_start_run", "sat_run_operation"].includes(call.name) &&
+            output &&
+            typeof output === "object" &&
+            "status" in output &&
+            output.status === "running" &&
+            "id" in output &&
+            typeof output.id === "string"
+          ) {
             accepted.set(call.name + ":" + call.arguments, output.id);
           }
           receipts.push({ name: call.name, result: output });
@@ -373,6 +403,50 @@ export function createRuntimeRouter(
         continue;
       }
       if (!text) throw new Error("RUNTIME_EMPTY_REPLY");
+      // Generated prose cannot establish that a new child exists. Give the
+      // model one correction only if the host has dispatched nothing at all.
+      const claimsRun =
+        /\b(?:started|queued|launched|initiated|created)\b/i.test(text) &&
+        /\b(?:run|job|build|imagine|factory)\b/i.test(text);
+      if (toolkit && claimsRun && !callsUsed) {
+        const writable = toolkit.definitions.some(
+          (d: any) =>
+            d.name === "sat_start_run" || d.name === "sat_run_operation",
+        );
+        if (!writable || correctedAdmission)
+          throw Error("RUN_ADMISSION_UNCONFIRMED");
+        correctedAdmission = true;
+        console.info(
+          JSON.stringify({
+            event: "run_receipt_missing",
+            runtime: id,
+            run: turn.session.startsWith("workspace:")
+              ? turn.session.slice(10)
+              : undefined,
+          }),
+        );
+        input = [
+          ...(typeof input === "string"
+            ? [{ type: "message", role: "user", content: input }]
+            : input),
+          {
+            type: "message",
+            role: "user",
+            content:
+              "No SAT tool has run. Use the registered function for the original request if authorized. Never invent a run or ID. If no action was requested, answer without claiming a new run.",
+          },
+        ];
+        continue;
+      }
+      if (
+        accepted.size &&
+        [...accepted.values()].some((id) => !text.includes(id))
+      )
+        return (
+          "Started " +
+          [...new Set(accepted.values())].join(", ") +
+          ". Follow progress and check the result in Recent runs."
+        );
       return text as string;
     }
   }

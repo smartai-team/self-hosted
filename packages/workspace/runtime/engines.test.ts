@@ -155,3 +155,53 @@ test("Hermes cannot replay a server tool, stale request or embedded example as a
   }
   assert.equal(invoked, 0);
 });
+
+test("unsupported run claims get one correction with no replay and require a real receipt", async () => {
+  for (const recover of [true, false]) {
+    let rounds = 0,
+      writes = 0;
+    const router = createRuntimeRouter(configuration, async () => {
+      ++rounds;
+      return Response.json({
+        output:
+          recover && rounds === 2
+            ? [
+                {
+                  type: "function_call",
+                  name: "sat_start_run",
+                  arguments: '{"feature":"build","brief":"Harbor"}',
+                  call_id: "launch",
+                },
+              ]
+            : [
+                {
+                  type: "message",
+                  role: "assistant",
+                  content: [
+                    {
+                      type: "output_text",
+                      text: "Started the Build. Run ID fake.",
+                    },
+                  ],
+                },
+              ],
+      });
+    });
+    const result = router.run("lightweight", {
+      agent: "main",
+      session: "workspace:test",
+      prompt: "Build a Harbor page",
+      toolkit: {
+        definitions: [{ name: "sat_start_run" }],
+        invoke: async () => {
+          writes++;
+          return { id: "real-id", status: "running" };
+        },
+      },
+    });
+    if (recover) assert.match(await result, /real-id/);
+    else await assert.rejects(result, /RUN_ADMISSION_UNCONFIRMED/);
+    assert.equal(writes, recover ? 1 : 0);
+    assert.equal(rounds, recover ? 3 : 2);
+  }
+});
