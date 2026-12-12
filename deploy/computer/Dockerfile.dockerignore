@@ -1,0 +1,8 @@
+**
+!clients/
+!clients/chrome/
+!clients/chrome/**
+!deploy/
+!deploy/computer/
+!deploy/computer/start.sh
+!deploy/computer/squid.conf

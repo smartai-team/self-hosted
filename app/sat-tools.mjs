@@ -10,7 +10,14 @@ const offset = z
 const path = z.string().max(512);
 const id = z.string().uuid();
 
-export async function createSatTools(workspace, run, root, startChild, signal) {
+export async function createSatTools(
+  workspace,
+  run,
+  root,
+  startChild,
+  signal,
+  computers,
+) {
   const files = workspaceFiles(root);
   const guidance = await files.guidance();
   const tools = new Map();
@@ -105,6 +112,20 @@ export async function createSatTools(workspace, run, root, startChild, signal) {
       };
     },
   );
+  if (computers) {
+    register(
+      "sat_list_computers",
+      "List paired control sessions and their owner-reported task status.",
+      {},
+      () => computers.paired(),
+    );
+    register(
+      "sat_request_computer",
+      "Offer a task to an owner-paired browser or Mac. The owner must pick it up and review actions locally. Waiting or accepted does not mean the task has finished.",
+      { id, task: z.string().trim().min(1).max(1500) },
+      (a) => computers.offer(a.id, run.id, a.task),
+    );
+  }
   if (startChild)
     register(
       "sat_start_run",

@@ -1,0 +1,46 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <link rel="stylesheet" href="/workspace.css" />
+    <script type="module" src="/computer.js"></script>
+    <title>Agent Computer · Smart AI Teams</title>
+  </head>
+  <body>
+    <header><a class="brand" href="/">Smart AI Teams</a></header>
+    <main>
+      <h1>Agent Computer</h1>
+      <p>
+        Pair a browser tab or a Mac app. The selected app’s visible control
+        labels and your task go to the workspace AI provider when you request a
+        step. You review each action on the paired device.
+      </p>
+      <form id="pair">
+        <label for="surface">Control surface</label
+        ><select id="surface">
+          <option value="desktop">Mac desktop companion</option>
+          <option value="browser">SAT browser extension</option></select
+        ><button>Pair for 15 minutes</button>
+      </form>
+      <section id="connection" hidden>
+        <h2>Connect your device</h2>
+        <p>
+          Paste these into the companion or extension. The pairing key grants
+          access to this control session.
+        </p>
+        <label>Workspace address <input id="address" readonly /></label
+        ><label>Pairing key <input id="key" readonly type="password" /></label
+        ><button id="copy">Copy key</button>
+        <p id="guide"></p>
+        <a id="mac" href="sat-agent-computer://open">Open Mac companion</a>
+        <a id="viewer" rel="noopener noreferrer" target="_blank" hidden
+          >Open workspace browser</a
+        >
+      </section>
+      <h2>Paired sessions</h2>
+      <div id="sessions"></div>
+      <p role="status" id="status"></p>
+    </main>
+  </body>
+</html>

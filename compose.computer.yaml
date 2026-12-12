@@ -1,0 +1,40 @@
+services:
+  workspace:
+    environment:
+      SAT_VIEW_PORT: ${SAT_VIEW_PORT:-6080}
+  computer:
+    build:
+      context: .
+      dockerfile: deploy/computer/Dockerfile
+      target: browser
+    depends_on: [computer-egress, computer-gateway]
+    environment:
+      SAT_VIEW_PASSWORD: ${SAT_VIEW_PASSWORD:?Set an eight-character viewer password}
+    networks: [computer-private]
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    shm_size: 256mb
+    pids_limit: 512
+  computer-egress:
+    build:
+      context: .
+      dockerfile: deploy/computer/Dockerfile
+      target: egress
+    networks: [computer-private, computer-outbound]
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+  computer-gateway:
+    ports:
+      - "127.0.0.1:${SAT_VIEW_PORT:-6080}:6080"
+    image: node:24.22.1-bookworm-slim
+    command: ["node", "/opt/gateway.mjs"]
+    user: node
+    volumes:
+      - ./deploy/computer/gateway.mjs:/opt/gateway.mjs:ro
+    networks: [computer-private, default]
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+networks:
+  computer-private:
+    internal: true
+  computer-outbound: {}

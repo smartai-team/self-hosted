@@ -1,0 +1,49 @@
+<!doctype html>
+<html lang="en">
+  <meta charset="utf-8" /><title>SAT Agent Computer</title
+  ><style>
+    body {
+      font: 14px system-ui;
+      width: 320px;
+      padding: 12px;
+      color-scheme: light dark;
+    }
+    label {
+      display: block;
+      margin: 10px 0;
+    }
+    input,
+    textarea {
+      width: 97%;
+      font: inherit;
+    }
+    button {
+      margin: 4px 0;
+      padding: 6px;
+    }
+    p {
+      overflow-wrap: anywhere;
+      white-space: pre-wrap;
+    }
+  </style>
+  <h2>Agent Computer</h2>
+  <label
+    >Workspace address<input
+      id="address"
+      placeholder="https://workspace.example" /></label
+  ><label>Browser pairing key<input type="password" id="key" /></label
+  ><button id="connect">Connect workspace</button
+  ><label>Task for this tab<textarea id="task" rows="3"></textarea></label>
+  <p>
+    Requesting a step shares visible control labels with the workspace AI
+    provider.
+  </p>
+  <button id="handoff">Pick up chat task</button>
+  <button id="finish" hidden>Mark task finished</button>
+  <button id="next" disabled>Request next step</button>
+  <p id="review"></p>
+  <button id="apply" hidden>Apply action</button>
+  <button id="disconnect">Disconnect</button>
+  <p role="status" id="status"></p>
+  <script type="module" src="panel.js"></script>
+</html>

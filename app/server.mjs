@@ -1,3 +1,4 @@
+import { computerSessions } from "./computer.mjs";
 import http from "node:http";
 import { createHash, randomUUID, timingSafeEqual } from "node:crypto";
 import { readFile } from "node:fs/promises";
@@ -13,6 +14,8 @@ import { execute } from "./actions.mjs";
 const hash = (value) => createHash("sha256").update(value).digest();
 const staticFiles = new Map([
   ["/", ["workspace.html", "text/html"]],
+  ["/computer", ["computer.html", "text/html"]],
+  ["/computer.js", ["computer.js", "text/javascript"]],
   ["/settings", ["workspace.html", "text/html"]],
   ["/workspace.js", ["workspace.js", "text/javascript"]],
   ["/workspace.css", ["workspace.css", "text/css"]],
@@ -30,6 +33,7 @@ export function startWorkspace(env = process.env) {
   );
   const workspace = openWorkspace(env.SAT_DATA_DIR || "./workspace-data");
   const router = createRuntimeRouter(env);
+  const computers = computerSessions(router);
   const pending = new Map();
   const options = () =>
     Object.entries(runtimeLabels).map(([id, label]) => ({
@@ -67,7 +71,15 @@ export function startWorkspace(env = process.env) {
         runtime: run.runtime,
       }),
     );
-    void execute(workspace, run, router, env, controller.signal, startChild)
+    void execute(
+      workspace,
+      run,
+      router,
+      env,
+      controller.signal,
+      startChild,
+      computers,
+    )
       .then(({ text, image }) => {
         workspace.db
           .prepare(
@@ -117,11 +129,28 @@ export function startWorkspace(env = process.env) {
       "default-src 'none'; script-src 'self'; style-src 'self'; connect-src 'self'; img-src 'self'; frame-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'",
     );
     try {
-      if (!timingSafeEqual(auth, hash(req.headers.authorization || ""))) {
+      const path = new URL(req.url, "http://localhost").pathname;
+      const device =
+        req.method === "POST" &&
+        [
+          "/api/computer/next",
+          "/api/computer/apply",
+          "/api/computer/handoff",
+        ].includes(path);
+      const token =
+        /^Bearer ([A-Za-z0-9_-]{43})$/.exec(
+          req.headers.authorization || "",
+        )?.[1] || "";
+      if (device && !computers.authorize(token))
+        return reply(401, { error: "SESSION_EXPIRED" });
+      if (
+        !device &&
+        !timingSafeEqual(auth, hash(req.headers.authorization || ""))
+      ) {
         res.setHeader("WWW-Authenticate", 'Basic realm="Smart AI Teams"');
         return reply(401, { error: "OWNER_LOGIN_REQUIRED" });
       }
-      const path = new URL(req.url, "http://localhost").pathname;
+
       if (req.method === "GET" && staticFiles.has(path)) {
         const [name, type] = staticFiles.get(path);
         const data = await readFile(
@@ -130,6 +159,15 @@ export function startWorkspace(env = process.env) {
         res.writeHead(200, { "Content-Type": type + "; charset=utf-8" });
         return res.end(data);
       }
+      if (req.method === "GET" && path === "/api/computer/config") {
+        const port = Number(env.SAT_VIEW_PORT);
+        return reply(200, {
+          viewerPort:
+            Number.isInteger(port) && port > 0 && port <= 65535 ? port : null,
+        });
+      }
+      if (req.method === "GET" && path === "/api/computer/sessions")
+        return reply(200, computers.list());
       if (req.method === "GET" && path === "/api/workspace") {
         const runs = workspace.db
           .prepare(
@@ -175,10 +213,20 @@ export function startWorkspace(env = process.env) {
       }
       if (
         req.method !== "POST" ||
-        !["/api/runtime", "/api/runs", "/api/runs/restart"].includes(path)
+        ![
+          "/api/runtime",
+          "/api/runs",
+          "/api/runs/restart",
+          "/api/computer/pair",
+          "/api/computer/revoke",
+          "/api/computer/next",
+          "/api/computer/apply",
+          "/api/computer/handoff",
+        ].includes(path)
       )
         return reply(404, { error: "NOT_FOUND" });
       if (
+        !device &&
         req.headers.origin &&
         !["https://" + req.headers.host, "http://" + req.headers.host].includes(
           req.headers.origin,
@@ -186,7 +234,7 @@ export function startWorkspace(env = process.env) {
       )
         return reply(403, { error: "ORIGIN_REJECTED" });
       if (
-        req.headers["sec-fetch-site"] === "cross-site" ||
+        (!device && req.headers["sec-fetch-site"] === "cross-site") ||
         req.headers["content-type"]?.split(";")[0] !== "application/json"
       )
         return reply(403, { error: "JSON_REQUIRED" });
@@ -194,7 +242,8 @@ export function startWorkspace(env = process.env) {
       const chunks = [];
       for await (const chunk of req) {
         size += chunk.length;
-        if (size > 32000) return reply(413, { error: "REQUEST_TOO_LARGE" });
+        if (size > (device ? 96000 : 32000))
+          return reply(413, { error: "REQUEST_TOO_LARGE" });
         chunks.push(chunk);
       }
       let body;
@@ -205,6 +254,26 @@ export function startWorkspace(env = process.env) {
       }
       if (!body || typeof body !== "object")
         return reply(400, { error: "INVALID_REQUEST" });
+      if (path.startsWith("/api/computer/")) {
+        try {
+          if (path.endsWith("/pair"))
+            return reply(201, computers.pair(body.surface));
+          if (path.endsWith("/revoke")) {
+            computers.revoke(body.id);
+            return reply(200, { ok: true });
+          }
+          if (path.endsWith("/handoff"))
+            return reply(200, computers.handoff(token, body.finish));
+          if (path.endsWith("/next"))
+            return reply(200, await computers.next(token, body));
+          return reply(200, computers.consume(token, body.id));
+        } catch (error) {
+          const code = /^[A-Z0-9_]+$/.test(error.message)
+            ? error.message
+            : "COMPUTER_REQUEST_FAILED";
+          return reply(code === "SESSION_EXPIRED" ? 401 : 409, { error: code });
+        }
+      }
       if (path === "/api/runs/restart") {
         if (
           !uuid.test(body.original) ||

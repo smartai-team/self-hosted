@@ -52,3 +52,34 @@ printf '%s' "$OPENAI_API_KEY" | docker run --rm -i sat-workspace-qualification
 ## License
 
 The [Smart AI Teams Community License](LICENSE.md) permits free internal business use and paid consulting on client-controlled infrastructure. Selling hosted access requires a commercial agreement. See [third-party notices](THIRD_PARTY_NOTICES.md) for OpenClaw and Hermes Agent credits.
+
+## Agent Computer
+
+Open **Agent Computer** in the workspace. Pairing creates a device key for one control surface for 15 minutes. The companion and extension send your task and the selected app or tab’s control labels to the lightweight planner using your workspace OpenAI key. The device shows the proposed press or field replacement before you apply it. In Lightweight chat, ask the agent to hand a task to a paired Mac or browser. Click **Pick up chat task** on the device to load it. **Mark task finished** reports completion to the workspace. A handoff alone performs no input. Each proposed step makes a billable model request. Close the panel for manual control. **Disconnect** in the workspace revokes the pairing key. Restarting the workspace also ends its control sessions.
+
+### Mac desktop
+
+Build the native companion on a Mac with Xcode installed:
+
+```sh
+sh clients/macos/build.sh "$HOME/Applications"
+open "$HOME/Applications/SAT Agent Computer.app"
+```
+
+The desktop client’s **Agent Computer** sidebar button opens the companion once macOS has registered it. Choose **Mac desktop companion** in the self-hosted workspace, then enter its address and pairing key in the companion. Choose a running application, grant the companion Accessibility in macOS System Settings, and enter a task. You can press accessible buttons and replace editable fields. The companion rechecks the window and control before acting. Apps that draw controls without exposing them to Accessibility have limited coverage. The source build is locally signed; set `SAT_SIGN_IDENTITY` to use your own stable signing identity. Changing signing identity can require granting Accessibility again.
+
+### Connected Chrome
+
+In the Chrome browser you want to control, go to `chrome://extensions`, enable Developer mode, click **Load unpacked**, and select `clients/chrome`. Pair **SAT browser extension** in the workspace. Open the desired website, click the extension, connect to the workspace address, and request a step. Only the active website tab participates. The extension can press visible links and buttons and set editable fields in the main document. Closing it discards any pending proposal. For sign-in, interact directly with the site.
+
+### Isolated workspace Chromium desktop
+
+The optional Compose overlay adds Chromium, a password-protected noVNC viewer and a public-web proxy. Chromium runs on a separate internal Docker network with a disposable browser profile. The broker forwards device-token planner requests. The computer has no host workspace mount or provider credentials. This requires a Linux Docker engine supporting unprivileged user namespaces and a working Chromium sandbox.
+
+Add a random eight-character VNC viewer password to the installation's private `.env` as `SAT_VIEW_PASSWORD`. Then run:
+
+```sh
+docker compose -f compose.yaml -f compose.computer.yaml up -d --build
+```
+
+Select **Workspace Chromium desktop** in Agent Computer, create a pairing, and open the viewer. For a remote server also forward the viewer port, for example `ssh -L 6080:127.0.0.1:6080 user@server`. The viewer binds to loopback (port 6080 by default). Inside Chromium, visit a website and press **Ctrl+Shift+Y** to open the bundled extension. Enter the **workspace address shown for this surface**, normally `http://127.0.0.1:3781`, and paste the pairing key. Take over directly in the viewer between steps, and request another step to hand the task back. Removing the computer container removes its browser profile.

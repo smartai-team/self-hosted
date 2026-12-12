@@ -122,7 +122,15 @@ async function runFactory(workspace, run, turn) {
   };
 }
 
-export async function execute(workspace, run, router, env, signal, startChild) {
+export async function execute(
+  workspace,
+  run,
+  router,
+  env,
+  signal,
+  startChild,
+  computers,
+) {
   // Use the immutable admission record for every step, including Factory handoffs.
   const sat =
     run.runtime === "lightweight" && run.feature !== "imagine"
@@ -132,6 +140,7 @@ export async function execute(workspace, run, router, env, signal, startChild) {
           env.SAT_AGENT_WORKSPACE || "./workspace",
           startChild,
           signal,
+          run.feature === "chat" ? computers : undefined,
         )
       : undefined;
   const turn = (request) => {
