@@ -259,3 +259,15 @@ test("gateway upgrade only applies to the original stock read-only template", as
   assert.equal(initialize(target, source), "custom");
   assert.deepEqual(JSON.parse(await readFile(target, "utf8")), config);
 });
+
+test("a requested Build cannot be replaced by unrelated writes", async (t) => {
+  const {root, ws, run, signal}=await fixture(t,"openclaw");
+  const starts=[];
+  const {toolkit}=await createSatTools(ws,{...run,prompt:"Please start a Build for the harbor"},root,
+    (feature,brief)=>starts.push([feature,brief]),signal);
+  assert.ok(!toolkit.definitions.some(t=>t.name==="sat_publish_artifact"));
+  await assert.rejects(toolkit.invoke("sat_draft_artifact",{}), /UNKNOWN_TOOL/);
+  await assert.rejects(toolkit.invoke("sat_start_run",{feature:"imagine",brief:"x"}),/EXPECTED_BUILD/);
+  await toolkit.invoke("sat_start_run",{feature:"Build",brief:"harbor"});
+  assert.deepEqual(starts,[["build","harbor"]]);
+});
