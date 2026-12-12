@@ -187,9 +187,14 @@ export function startWorkspace(env = process.env) {
               .run(text, image || null, run.id);
           })
           .catch((err) => {
-            const code = /^[A-Z][A-Z0-9_]{1,70}$/.test(err.message)
-              ? err.message
-              : "RUNTIME_FAILED";
+            const code =
+              err.name === "TimeoutError"
+                ? "RUNTIME_TIMEOUT"
+                : err.cause?.code === "ECONNREFUSED"
+                  ? "RUNTIME_CONNECTION_REFUSED"
+                  : /^[A-Z][A-Z0-9_]{1,70}$/.test(err.message)
+                    ? err.message
+                    : "RUNTIME_FAILED";
             workspace.db
               .prepare("UPDATE runs SET status='attention',error=? WHERE id=?")
               .run(code, run.id);

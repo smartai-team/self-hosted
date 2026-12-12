@@ -1,6 +1,11 @@
 services:
   workspace:
     build: .
+    depends_on:
+      openclaw:
+        condition: service_healthy
+      hermes:
+        condition: service_healthy
     init: true
     restart: unless-stopped
     ports:
@@ -17,6 +22,19 @@ services:
   openclaw:
     image: ghcr.io/openclaw/openclaw:2026.11.10@sha256:230afbdd8344310cac1e2d8e5dfad67315e82f3757692014310e77653639acb0
     restart: unless-stopped
+    healthcheck:
+      test:
+        [
+          "CMD",
+          "node",
+          "-e",
+          "fetch('http://127.0.0.1:18789/readyz').then(async r=>process.exit(r.ok && (await r.json()).ready===true ? 0 : 1)).catch(()=>process.exit(1))",
+        ]
+      interval: 20s
+      start_period: 120s
+      start_interval: 3s
+      timeout: 5s
+      retries: 3
     entrypoint: ["/bin/sh", "-ec"]
     command:
       - |
@@ -35,6 +53,19 @@ services:
   hermes:
     image: nousresearch/hermes-agent:v1.0.2@sha256:08cb9e4a747055943ab6e7d9c3940c1a622cd032e7bf2f0c63cf9afcb080158a
     restart: unless-stopped
+    healthcheck:
+      test:
+        [
+          "CMD",
+          "python3",
+          "-c",
+          "import os, urllib.request; urllib.request.urlopen(urllib.request.Request('http://127.0.0.1:8642/v1/models',headers={'Authorization':'Bearer '+os.environ['API_SERVER_KEY']}),timeout=4).close()",
+        ]
+      interval: 20s
+      start_period: 120s
+      start_interval: 3s
+      timeout: 5s
+      retries: 3
     command: ["gateway", "run"]
     volumes:
       - hermes:/opt/data

@@ -4,7 +4,7 @@ Run an owner-operated workspace for Chat, Build, Imagine, and Factories on your 
 
 ## Install
 
-Install Docker with Compose and OpenSSL. From this checkout run:
+Install Docker Engine 25 or later, Compose 2.20.2 or later, and OpenSSL. Compose waits for both agent gateways to become ready on first startup. From this checkout run:
 
 ```sh
 sh deploy/init-env.sh
