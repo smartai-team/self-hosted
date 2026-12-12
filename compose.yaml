@@ -12,7 +12,9 @@ services:
       - "127.0.0.1:${SAT_PORT:-3780}:3780"
     volumes:
       - workspace:/data
+      - ./workspace:/agent-workspace:ro
     environment:
+      SAT_AGENT_WORKSPACE: /agent-workspace
       SAT_OWNER_TOKEN: ${SAT_OWNER_TOKEN:?Set a workspace owner token}
       OPENAI_API_KEY: ${OPENAI_API_KEY:?Set your AI provider key}
       OPENCLAW_BASE_URL: http://openclaw:18789

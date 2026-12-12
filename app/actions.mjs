@@ -1,3 +1,4 @@
+import { createSatTools } from "./sat-tools.mjs";
 import { randomUUID } from "node:crypto";
 import { factoryResultInstructions } from "../dist/factories/resultInstructions.js";
 import {
@@ -121,12 +122,30 @@ async function runFactory(workspace, run, turn) {
   };
 }
 
-export async function execute(workspace, run, router, env, signal) {
+export async function execute(workspace, run, router, env, signal, startChild) {
   // Use the immutable admission record for every step, including Factory handoffs.
+  const sat =
+    run.runtime === "lightweight" && run.feature !== "imagine"
+      ? await createSatTools(
+          workspace,
+          run,
+          env.SAT_AGENT_WORKSPACE || "./workspace",
+          startChild,
+          signal,
+        )
+      : undefined;
   const turn = (request) => {
     signal.throwIfAborted();
     return router.run(run.runtime, {
       ...request,
+      ...(sat
+        ? {
+            toolkit: sat.toolkit,
+            instructions: [sat.instructions, request.instructions]
+              .filter(Boolean)
+              .join("\n\n"),
+          }
+        : {}),
       signal: request.signal
         ? AbortSignal.any([signal, request.signal])
         : signal,

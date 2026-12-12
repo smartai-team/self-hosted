@@ -76,6 +76,9 @@ function listRestarts() {
         (run.feature === "factory"
           ? "The Factory starts again at its first step. Completed steps may repeat. "
           : "The new attempt starts from the beginning. ") +
+        (run.feature === "chat" && run.runtime === "lightweight"
+          ? "Any SAT runs already started by this chat continue independently. "
+          : "") +
         "The original attempt stays in your history.";
       $("restart-dialog").showModal();
       $("keep-running").focus();
@@ -137,6 +140,7 @@ async function load() {
     }
     return;
   }
+  updateActionControl();
   $("active").textContent = runtimeName(state.runtime);
   $("runs").replaceChildren();
   for (const run of state.runs) {
@@ -224,21 +228,32 @@ $("runtime-form").onsubmit = async (event) => {
     $("save").disabled = false;
   }
 };
+function updateActionControl() {
+  const eligible =
+    state.runtime === "lightweight" && $("feature").value === "chat";
+  $("action-permission").hidden = !eligible;
+  if (!eligible) $("allow-actions").checked = false;
+}
+$("feature").onchange = updateActionControl;
 let draftRequest;
 $("run-form").onsubmit = async (event) => {
   event.preventDefault();
   $("submit").disabled = true;
   const feature = $("feature").value,
     prompt = $("prompt").value.trim();
+  const allowActions =
+    !$("action-permission").hidden && $("allow-actions").checked;
   if (
     !draftRequest ||
+    allowActions !== draftRequest.allowActions ||
     feature !== draftRequest.feature ||
     prompt !== draftRequest.prompt
   )
-    draftRequest = { id: crypto.randomUUID(), feature, prompt };
+    draftRequest = { id: crypto.randomUUID(), feature, prompt, allowActions };
   try {
     const run = await api("/api/runs", draftRequest);
     draftRequest = null;
+    $("allow-actions").checked = false;
     $("prompt").value = "";
     await load();
     await show(run.id);

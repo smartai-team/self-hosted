@@ -65,3 +65,51 @@ test("a rejected provider response is never retried on a different runtime", asy
   );
   assert.equal(count, 1);
 });
+
+test("lightweight continues stateless tool calls using their actual results", async () => {
+  const inputs: any[] = [];
+  const router = createRuntimeRouter(configuration, async (_url, init) => {
+    const body = JSON.parse(String(init?.body));
+    inputs.push(body);
+    return Response.json({
+      status: "completed",
+      output:
+        inputs.length === 1
+          ? [
+              {
+                type: "function_call",
+                name: "read_workspace_file",
+                arguments: '{"path":"brief.md"}',
+                call_id: "c1",
+              },
+            ]
+          : [
+              {
+                type: "message",
+                role: "assistant",
+                content: [{ type: "output_text", text: "done" }],
+              },
+            ],
+    });
+  });
+  const result = await router.run("lightweight", {
+    agent: "main",
+    session: "1",
+    prompt: "read brief",
+    toolkit: {
+      definitions: [],
+      async invoke(name, args) {
+        assert.deepEqual(args, { path: "brief.md" });
+        assert.equal(name, "read_workspace_file");
+        return { text: "from workspace" };
+      },
+    },
+  });
+  assert.equal(result, "done");
+  assert.equal(inputs.length, 2);
+  assert.equal(inputs[1].input.at(-1).call_id, "c1");
+  assert.equal(
+    JSON.parse(inputs[1].input.at(-1).output).text,
+    "from workspace",
+  );
+});

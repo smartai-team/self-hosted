@@ -10,6 +10,10 @@ export const runtimeLabels = {
 export type RuntimeId = keyof typeof runtimeLabels;
 export type Message = { role: "user" | "assistant"; content: string };
 export interface Turn {
+  toolkit?: {
+    definitions: object[];
+    invoke(name: string, args: unknown): Promise<unknown>;
+  };
   agent: string;
   session: string;
   prompt: string;
@@ -44,7 +48,7 @@ export function createRuntimeRouter(
       authorization: "Bearer " + key,
     };
     let model: string;
-    const input = turn.history?.length
+    let input: string | object[] = turn.history?.length
       ? [...turn.history, { role: "user", content: turn.prompt }].map(
           (message) => ({ type: "message", ...message }),
         )
@@ -62,42 +66,91 @@ export function createRuntimeRouter(
         .update(JSON.stringify([turn.agent, turn.session]))
         .digest("hex");
     } else {
-      // The lightweight harness owns conversation state. Only the requested text
-      // and recent workspace history go to the provider. No daemon or shell tools.
+      // Workspace history and tool results are carried locally between requests.
       model = env.SAT_LIGHTWEIGHT_MODEL || "gpt-4.1-mini";
     }
-    const response = await send(new URL("/v1/responses", base), {
-      method: "POST",
-      headers,
-      redirect: "error",
-      body: JSON.stringify({
-        model,
-        input,
-        stream: false,
-        instructions: turn.instructions,
-        ...(id === "lightweight" ? { store: false } : {}),
-      }),
-      signal: turn.signal
-        ? AbortSignal.any([turn.signal, AbortSignal.timeout(120_000)])
-        : AbortSignal.timeout(120_000),
-    });
-    if (!response.ok) throw new Error("RUNTIME_HTTP_" + response.status);
-    const result = await response.json();
-    if (result.status && result.status !== "completed")
-      throw new Error("RUNTIME_RESULT_UNCONFIRMED");
-    const messages = Array.isArray(result.output) ? result.output : [];
-    const final = messages
-      .filter((m: any) => m.type === "message" && m.role === "assistant")
-      .at(-1);
-    const text = final?.content
-      ?.filter(
-        (p: any) => p.type === "output_text" && typeof p.text === "string",
-      )
-      .map((p: any) => p.text)
-      .join("\n")
-      .trim();
-    if (!text) throw new Error("RUNTIME_EMPTY_REPLY");
-    return text as string;
+    const toolkit = id === "lightweight" ? turn.toolkit : undefined;
+    const timeout = AbortSignal.timeout(120_000);
+    const signal = turn.signal
+      ? AbortSignal.any([turn.signal, timeout])
+      : timeout;
+    let callsUsed = 0;
+    const seen = new Set<string>();
+    while (true) {
+      const response = await send(new URL("/v1/responses", base), {
+        method: "POST",
+        headers,
+        redirect: "error",
+        body: JSON.stringify({
+          model,
+          input,
+          stream: false,
+          instructions: turn.instructions,
+          ...(toolkit
+            ? { tools: toolkit.definitions, parallel_tool_calls: false }
+            : {}),
+          ...(id === "lightweight" ? { store: false } : {}),
+        }),
+        signal,
+      });
+      if (!response.ok) throw new Error("RUNTIME_HTTP_" + response.status);
+      const result = await response.json();
+      if (result.status && result.status !== "completed")
+        throw new Error("RUNTIME_RESULT_UNCONFIRMED");
+      const messages = Array.isArray(result.output) ? result.output : [];
+      const calls = messages.filter(
+        (item: any) => item.type === "function_call",
+      );
+      if (calls.length) {
+        if (!toolkit || calls.length + callsUsed > 12)
+          throw Error("TOOL_LIMIT_REACHED");
+        const next: object[] =
+          typeof input === "string"
+            ? [{ role: "user", content: input }]
+            : [...input];
+        next.push(...messages);
+        for (const call of calls) {
+          signal.throwIfAborted();
+          if (typeof call.call_id !== "string" || seen.has(call.call_id))
+            throw Error("INVALID_TOOL_CALL");
+          seen.add(call.call_id);
+          callsUsed++;
+          let output;
+          try {
+            output = await toolkit.invoke(
+              call.name,
+              JSON.parse(call.arguments),
+            );
+          } catch (error) {
+            const message = error instanceof Error ? error.message : "";
+            output = {
+              error: /^[A-Z_]{2,60}$/.test(message)
+                ? message
+                : "TOOL_CALL_FAILED",
+            };
+          }
+          next.push({
+            type: "function_call_output",
+            call_id: call.call_id,
+            output: JSON.stringify(output),
+          });
+        }
+        input = next;
+        continue;
+      }
+      const final = messages
+        .filter((m: any) => m.type === "message" && m.role === "assistant")
+        .at(-1);
+      const text = final?.content
+        ?.filter(
+          (p: any) => p.type === "output_text" && typeof p.text === "string",
+        )
+        .map((p: any) => p.text)
+        .join("\n")
+        .trim();
+      if (!text) throw new Error("RUNTIME_EMPTY_REPLY");
+      return text as string;
+    }
   }
   return { configured, run };
 }

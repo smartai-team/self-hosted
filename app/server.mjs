@@ -37,7 +37,25 @@ export function startWorkspace(env = process.env) {
       label,
       configured: router.configured(id),
     }));
-  function launch(run) {
+  function launch(run, allowActions = false) {
+    const startChild =
+      allowActions && run.feature === "chat" && run.runtime === "lightweight"
+        ? (feature, brief) => {
+            if (pending.size >= 8) throw Error("WORKSPACE_BUSY");
+            const { added, run: child } = workspace.admitChild(
+              run.id,
+              feature,
+              brief,
+              randomUUID(),
+            );
+            if (added) launch(child);
+            return {
+              id: child.id,
+              status: child.status,
+              feature: child.feature,
+            };
+          }
+        : undefined;
     const controller = new AbortController();
     pending.set(run.id, controller);
     const started = performance.now();
@@ -49,7 +67,7 @@ export function startWorkspace(env = process.env) {
         runtime: run.runtime,
       }),
     );
-    void execute(workspace, run, router, env, controller.signal)
+    void execute(workspace, run, router, env, controller.signal, startChild)
       .then(({ text, image }) => {
         workspace.db
           .prepare(
@@ -254,7 +272,7 @@ export function startWorkspace(env = process.env) {
       if (!run) return reply(409, { error: "SELECT_RUNTIME_FIRST" });
       if (run.prompt !== prompt || run.feature !== body.feature)
         return reply(409, { error: "REQUEST_ID_IN_USE" });
-      if (added) launch(run);
+      if (added) launch(run, body.allowActions === true);
       return reply(added ? 202 : 200, run);
     } catch {
       return reply(500, { error: "WORKSPACE_ERROR" });

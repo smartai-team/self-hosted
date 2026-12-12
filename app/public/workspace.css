@@ -172,3 +172,7 @@ dialog h2 {
   background: var(--bg);
   color: var(--ink);
 }
+
+#action-permission[hidden] {
+  display: none;
+}

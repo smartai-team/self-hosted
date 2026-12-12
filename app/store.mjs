@@ -19,6 +19,7 @@ export function openWorkspace(dir) {
       id TEXT PRIMARY KEY, feature TEXT NOT NULL, prompt TEXT NOT NULL, runtime TEXT NOT NULL,
       revision INTEGER NOT NULL, status TEXT NOT NULL, result TEXT, image BLOB, error TEXT
     );
+    CREATE TABLE IF NOT EXISTS child_runs (parent TEXT NOT NULL, feature TEXT NOT NULL, child TEXT NOT NULL UNIQUE, PRIMARY KEY(parent,feature));
     CREATE TABLE IF NOT EXISTS restarts (original TEXT PRIMARY KEY, replacement TEXT NOT NULL UNIQUE);
     CREATE TABLE IF NOT EXISTS factory_state (id TEXT PRIMARY KEY, state TEXT NOT NULL);
   `);
@@ -52,6 +53,39 @@ export function openWorkspace(dir) {
       )
       .run(id, feature, prompt).changes;
     return { added, run: get(id) };
+  }
+  function admitChild(parentId, feature, prompt, id) {
+    const parent = get(parentId);
+    if (
+      parent?.status !== "running" ||
+      parent.feature !== "chat" ||
+      parent.runtime !== "lightweight"
+    )
+      throw Error("PARENT_RUN_INACTIVE");
+    const existing = db
+      .prepare("SELECT child FROM child_runs WHERE parent=? AND feature=?")
+      .get(parentId, feature);
+    if (existing) {
+      const run = get(existing.child);
+      if (run.prompt !== prompt) throw Error("FEATURE_ALREADY_STARTED");
+      return { added: false, run };
+    }
+    db.exec("BEGIN IMMEDIATE");
+    try {
+      db.prepare(
+        "INSERT INTO runs(id,feature,prompt,runtime,revision,status) VALUES (?,?,?,?,?,'running')",
+      ).run(id, feature, prompt, parent.runtime, parent.revision);
+      db.prepare("INSERT INTO child_runs VALUES (?,?,?)").run(
+        parentId,
+        feature,
+        id,
+      );
+      db.exec("COMMIT");
+    } catch (error) {
+      db.exec("ROLLBACK");
+      throw error;
+    }
+    return { added: true, run: get(id) };
   }
   function restart(originalId, replacementId, runtime, revision) {
     db.exec("BEGIN IMMEDIATE");
@@ -99,6 +133,7 @@ export function openWorkspace(dir) {
     settings,
     select,
     admit,
+    admitChild,
     restart,
     get,
     close() {
