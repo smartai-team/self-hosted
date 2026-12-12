@@ -1,0 +1,11 @@
+**
+!package.json
+!package-lock.json
+!tsconfig.json
+!LICENSE.md
+!THIRD_PARTY_NOTICES.md
+!packages/
+!packages/workspace/
+!packages/workspace/**
+!qualification/
+!qualification/run.mjs
