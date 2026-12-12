@@ -91,6 +91,32 @@ export function createRuntimeRouter(
     // from the assistant, never a snippet, tool transcript or quoted example.
     const hermesBridge = id === "hermes" && toolkit?.definitions.length;
     const nativeTools = toolkit && id !== "hermes";
+    // A request for saved Factory evidence requires a fresh read. Prior
+    // chat messages can describe a different run. Force only the first,
+    // read-only step and leave other requests and all writes model-selected.
+    const receiptRequest =
+      id === "lightweight" &&
+      /\bfactor(?:y|ies)\b/i.test(turn.prompt) &&
+      /\b(?:read|check|show|summarize|inspect|fetch|tell me|what)\b/i.test(
+        turn.prompt,
+      ) &&
+      /\b(?:receipts?|results?|outputs?|accomplished|steps?|handoffs?)\b/i.test(
+        turn.prompt,
+      ) &&
+      toolkit?.definitions.some((d: any) => d.name === "sat_factory_receipts");
+    const directReceipt =
+      receiptRequest &&
+      /\b[\da-f]{8}-(?:[\da-f]{4}-){3}[\da-f]{12}\b/i.test(turn.prompt) &&
+      (!toolkit?.definitions.some(
+        (d: any) => d.name === "sat_list_factories",
+      ) ||
+        /\btask_[a-z0-9_-]+\b/i.test(turn.prompt));
+    const initialRead = directReceipt
+      ? "sat_factory_receipts"
+      : receiptRequest &&
+          toolkit?.definitions.some((d: any) => d.name === "sat_list_factories")
+        ? "sat_list_factories"
+        : undefined;
     const timeout = AbortSignal.timeout(120_000);
     const signal = turn.signal
       ? AbortSignal.any([turn.signal, timeout])
@@ -182,6 +208,9 @@ export function createRuntimeRouter(
           ...(nativeTools && toolkit
             ? {
                 tools: toolkit.definitions,
+                ...(initialRead && !callsUsed
+                  ? { tool_choice: { type: "function", name: initialRead } }
+                  : {}),
                 ...(id === "lightweight" ? { parallel_tool_calls: false } : {}),
               }
             : {}),

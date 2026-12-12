@@ -205,3 +205,47 @@ test("unsupported run claims get one correction with no replay and require a rea
     assert.equal(rounds, recover ? 3 : 2);
   }
 });
+
+test("a Lightweight request for saved Factory results requires a fresh read before answering", async () => {
+  let rounds = 0;
+  const router = createRuntimeRouter(configuration, async (_url, init) => {
+    const body = JSON.parse(String(init?.body));
+    if (!rounds++) {
+      assert.deepEqual(body.tool_choice, {
+        type: "function",
+        name: "sat_factory_receipts",
+      });
+      return Response.json({
+        output: [
+          {
+            type: "function_call",
+            name: "sat_factory_receipts",
+            arguments: "{}",
+            call_id: "read",
+          },
+        ],
+      });
+    }
+    assert.equal(body.tool_choice, undefined);
+    assert.match(JSON.stringify(body.input), /verified/);
+    return Response.json({
+      output: [
+        {
+          type: "message",
+          role: "assistant",
+          content: [{ type: "output_text", text: "verified" }],
+        },
+      ],
+    });
+  });
+  await router.run("lightweight", {
+    agent: "main",
+    session: "session",
+    prompt: "Show the Factory results for 00000000-0000-4000-8000-000000000001",
+    toolkit: {
+      definitions: [{ name: "sat_factory_receipts" }],
+      invoke: async () => ({ output: "verified" }),
+    },
+  });
+  assert.equal(rounds, 2);
+});
