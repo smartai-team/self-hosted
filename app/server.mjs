@@ -1,3 +1,4 @@
+import { chatActions } from "./chat-actions.mjs";
 import { computerSessions } from "./computer.mjs";
 import http from "node:http";
 import { createHash, randomUUID, timingSafeEqual } from "node:crypto";
@@ -9,11 +10,15 @@ import {
   runtimeLabels,
 } from "../dist/runtime/engines.js";
 import { openWorkspace } from "./store.mjs";
+import { acceptsSmsRelay } from "./integrations.mjs";
+import { workspaceOperations } from "./operations.mjs";
 import { execute } from "./actions.mjs";
 
 const hash = (value) => createHash("sha256").update(value).digest();
 const staticFiles = new Map([
   ["/", ["workspace.html", "text/html"]],
+  ["/operations", ["operations.html", "text/html"]],
+  ["/operations.js", ["operations.js", "text/javascript"]],
   ["/computer", ["computer.html", "text/html"]],
   ["/computer.js", ["computer.js", "text/javascript"]],
   ["/settings", ["workspace.html", "text/html"]],
@@ -32,6 +37,8 @@ export function startWorkspace(env = process.env) {
     "Basic " + Buffer.from("owner:" + env.SAT_OWNER_TOKEN).toString("base64"),
   );
   const workspace = openWorkspace(env.SAT_DATA_DIR || "./workspace-data");
+  const operations = workspaceOperations(workspace.db);
+  const reviews = chatActions(workspace.db);
   const router = createRuntimeRouter(env);
   const computers = computerSessions(router);
   const pending = new Map();
@@ -43,14 +50,15 @@ export function startWorkspace(env = process.env) {
     }));
   function launch(run, allowActions = false) {
     const startChild =
-      allowActions && run.feature === "chat" && run.runtime === "lightweight"
-        ? (feature, brief) => {
+      allowActions && run.feature === "chat"
+        ? (feature, brief, operation = null) => {
             if (pending.size >= 8) throw Error("WORKSPACE_BUSY");
             const { added, run: child } = workspace.admitChild(
               run.id,
               feature,
               brief,
               randomUUID(),
+              operation,
             );
             if (added) launch(child);
             return {
@@ -130,6 +138,15 @@ export function startWorkspace(env = process.env) {
     );
     try {
       const path = new URL(req.url, "http://localhost").pathname;
+      if (req.method === "GET" && path.startsWith("/published/")) {
+        const id = path.slice("/published/".length);
+        const artifact = uuid.test(id) && operations.get(id);
+        if (artifact?.kind !== "artifact" || !artifact.published) return reply(404, { error: "NOT_FOUND" });
+        res.writeHead(200, { "Content-Type": "text/plain; charset=utf-8" });
+        return res.end(artifact.body);
+      }
+      const sms = req.method === "POST" && path === "/api/sms/inbound";
+      if (sms && !acceptsSmsRelay(req.headers.authorization, env)) return reply(401, { error: "SMS_RELAY_UNAUTHORIZED" });
       const device =
         req.method === "POST" &&
         [
@@ -144,7 +161,7 @@ export function startWorkspace(env = process.env) {
       if (device && !computers.authorize(token))
         return reply(401, { error: "SESSION_EXPIRED" });
       if (
-        !device &&
+        !device && !sms &&
         !timingSafeEqual(auth, hash(req.headers.authorization || ""))
       ) {
         res.setHeader("WWW-Authenticate", 'Basic realm="Smart AI Teams"');
@@ -159,6 +176,8 @@ export function startWorkspace(env = process.env) {
         res.writeHead(200, { "Content-Type": type + "; charset=utf-8" });
         return res.end(data);
       }
+      if (req.method === "GET" && path === "/api/operations")
+        return reply(200, { entries: operations.list(), schedules: workspace.db.prepare("SELECT * FROM timers ORDER BY next").all() });
       if (req.method === "GET" && path === "/api/computer/config") {
         const port = Number(env.SAT_VIEW_PORT);
         return reply(200, {
@@ -179,7 +198,7 @@ export function startWorkspace(env = process.env) {
           options: options(),
           restartable: workspace.db
             .prepare(
-              "SELECT id,feature,runtime,prompt FROM runs WHERE status='running' AND feature!='imagine' AND runtime!=(SELECT runtime FROM settings WHERE singleton=1) ORDER BY rowid",
+              "SELECT id,feature,runtime,prompt FROM runs WHERE status='running' AND feature NOT IN ('imagine','agent') AND runtime!=(SELECT runtime FROM settings WHERE singleton=1) ORDER BY rowid",
             )
             .all(),
           runs,
@@ -191,7 +210,10 @@ export function startWorkspace(env = process.env) {
       if (req.method === "GET" && artifact) {
         const run = workspace.get(artifact[1]);
         if (!run) return reply(404, { error: "RUN_NOT_FOUND" });
-        if (!artifact[2]) return reply(200, run);
+        if (!artifact[2]) return reply(200, run.feature === "chat"
+          ? { ...run, actions: reviews.list(run.id),
+              tools: workspace.db.prepare("SELECT tool,status,elapsed FROM tool_history WHERE run=? ORDER BY id").all(run.id)
+            } : run);
         if (run.status !== "complete")
           return reply(409, { error: "RUN_INCOMPLETE" });
         if (artifact[2] === "preview" && run.feature === "build") {
@@ -215,9 +237,17 @@ export function startWorkspace(env = process.env) {
         req.method !== "POST" ||
         ![
           "/api/runtime",
+          "/api/chat/review",
+          "/api/sms/inbound",
+          "/api/operations/save",
+          "/api/operations/delete",
+          "/api/operations/run",
+          "/api/operations/schedule",
+          "/api/operations/unschedule",
           "/api/runs",
           "/api/runs/restart",
           "/api/computer/pair",
+          "/api/computer/result",
           "/api/computer/revoke",
           "/api/computer/next",
           "/api/computer/apply",
@@ -254,8 +284,78 @@ export function startWorkspace(env = process.env) {
       }
       if (!body || typeof body !== "object")
         return reply(400, { error: "INVALID_REQUEST" });
+      if (sms) {
+        if (body.from !== env.SAT_SMS_OWNER_NUMBER || typeof body.id !== "string" ||
+            !/^[A-Za-z0-9_-]{1,96}$/.test(body.id) || typeof body.text !== "string" || !body.text.trim() || body.text.length > 1600)
+          return reply(400, { error: "INVALID_SMS" });
+        // Stable workspace-local ID for retried deliveries from the trusted relay.
+        const hex = hash("sms:" + body.id).toString("hex");
+        const id = [hex.slice(0,8), hex.slice(8,12), "4" + hex.slice(13,16), "8" + hex.slice(17,20), hex.slice(20,32)].join("-");
+        const existing = workspace.get(id);
+        if (existing && (existing.feature !== "sms" || existing.prompt !== body.text)) return reply(409, { error: "REQUEST_ID_IN_USE" });
+        if (!existing && pending.size >= 8) return reply(429, { error: "WORKSPACE_BUSY" });
+        const { added, run } = workspace.admit(id, "sms", body.text, { kind: "sms" });
+        if (!run) return reply(409, { error: "SELECT_RUNTIME_FIRST" });
+        if (added) launch(run);
+        return reply(added ? 202 : 200, { id, status: run.status });
+      }
+      if (path === "/api/chat/review" && req.method === "POST") {
+        if (!uuid.test(body.id) || typeof body.approve !== "boolean")
+          return reply(400, { error: "INVALID_REVIEW" });
+        try {
+          return reply(200, reviews.resolve(body.id, body.approve));
+        } catch (error) {
+          return reply(409, { error: ["WORK_CHANGED", "SCHEDULE_CHANGED"].includes(error.message)
+            ? error.message : "REVIEW_UNAVAILABLE" });
+        }
+      }
+      if (path.startsWith("/api/operations/")) {
+        if (!uuid.test(body.id)) return reply(400, { error: "INVALID_ID" });
+        try {
+          if (path.endsWith("/unschedule")) {
+            workspace.db.prepare("DELETE FROM timers WHERE id=?").run(body.id);
+            return reply(200, { ok: true });
+          }
+          if (path.endsWith("/save") || path.endsWith("/delete")) {
+            if (!Number.isSafeInteger(body.revision) || body.revision < 0) return reply(400, { error: "INVALID_REVISION" });
+            if (path.endsWith("/delete")) { operations.remove(body.id, body.revision); return reply(200, { ok: true }); }
+            return reply(200, operations.save(body.id, body.revision, body.value));
+          }
+          if (!uuid.test(body.operation) || typeof body.brief !== "string" || !body.brief.trim() || body.brief.length > 6000)
+            return reply(400, { error: "INVALID_BRIEF" });
+          if (path.endsWith("/schedule")) {
+            if (!workspace.settings().runtime) return reply(409, { error: "SELECT_RUNTIME_FIRST" });
+            operations.schedule(body.id, body.operation, body.brief, body.minutes);
+            return reply(200, { id: body.id });
+          }
+          const previous = workspace.get(body.id);
+          if (previous) {
+            if (previous.operation?.id !== body.operation || previous.prompt !== body.brief)
+              return reply(409, { error: "REQUEST_ID_IN_USE" });
+            return reply(200, previous);
+          }
+          const def = operations.get(body.operation);
+          if (!operations.runnable(def)) return reply(404, { error: "OPERATION_UNAVAILABLE" });
+          if (pending.size >= 8) return reply(429, { error: "WORKSPACE_BUSY" });
+          const { run } = workspace.admit(body.id, def.kind, body.brief, def);
+          if (!run) return reply(409, { error: "SELECT_RUNTIME_FIRST" });
+          launch(run);
+          return reply(202, run);
+        } catch (e) {
+          if (e.name === "ZodError") return reply(400, { error: "INVALID_DEFINITION" });
+          if (["KIND_CHANGED", "REVISION_CHANGED", "OPERATION_UNAVAILABLE", "INVALID_INTERVAL", "REQUEST_ID_IN_USE"].includes(e.message))
+            return reply(409, { error: e.message });
+          throw e;
+        }
+      }
       if (path.startsWith("/api/computer/")) {
         try {
+          if (path === "/api/computer/result") {
+            if (typeof body.id !== "string" || !uuid.test(body.id) || typeof body.result !== "string" ||
+                !body.result.trim() || body.result.length > 4000) return reply(400, { error: "INVALID_RESULT" });
+            const saved = workspace.saveMacResult(body.id, body.result.trim());
+            return reply(saved ? 200 : 409, saved ? { id: body.id } : { error: "RESULT_ID_CONFLICT" });
+          }
           if (path.endsWith("/pair"))
             return reply(201, computers.pair(body.surface));
           if (path.endsWith("/revoke")) {
@@ -347,7 +447,18 @@ export function startWorkspace(env = process.env) {
       return reply(500, { error: "WORKSPACE_ERROR" });
     }
   });
+  const clock = setInterval(() => {
+    if (pending.size >= 8 || !workspace.settings().runtime) return;
+    try {
+      const due = operations.tick(workspace.admit);
+      if (due) launch(due);
+    } catch {
+      console.error(JSON.stringify({ event: "schedule_admission_failed" }));
+    }
+  }, 10000);
+  clock.unref();
   server.on("close", () => {
+    clearInterval(clock);
     if (!pending.size) workspace.close();
   });
   server.listen(Number(env.PORT || 3780), env.SAT_BIND || "127.0.0.1");

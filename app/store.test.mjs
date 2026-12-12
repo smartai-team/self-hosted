@@ -77,3 +77,21 @@ test("restart replaces one eligible attempt once, against the reviewed runtime r
     rmSync(dir, { recursive: true, force: true });
   }
 });
+
+test("Mac summaries survive reopen and can be retried without overwriting an existing run", () => {
+  const dir = mkdtempSync(join(tmpdir(), "sat-mac-result-"));
+  let ws = openWorkspace(dir);
+  try {
+    assert.equal(ws.saveMacResult("same", "Draft created"), true);
+    assert.equal(ws.saveMacResult("same", "Draft created"), true);
+    assert.equal(ws.saveMacResult("same", "Different"), false);
+    ws.close();
+    ws = openWorkspace(dir);
+    assert.equal(ws.get("same").feature, "chat");
+    assert.equal(ws.get("same").status, "complete");
+    assert.equal(ws.get("same").result, "Draft created");
+  } finally {
+    ws.close();
+    rmSync(dir, { recursive: true, force: true });
+  }
+});

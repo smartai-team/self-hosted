@@ -21,8 +21,16 @@ export function openWorkspace(dir) {
     );
     CREATE TABLE IF NOT EXISTS child_runs (parent TEXT NOT NULL, feature TEXT NOT NULL, child TEXT NOT NULL UNIQUE, PRIMARY KEY(parent,feature));
     CREATE TABLE IF NOT EXISTS restarts (original TEXT PRIMARY KEY, replacement TEXT NOT NULL UNIQUE);
+    CREATE TABLE IF NOT EXISTS tool_history (
+      id INTEGER PRIMARY KEY, run TEXT NOT NULL, tool TEXT NOT NULL, status TEXT NOT NULL, elapsed INTEGER
+    );
+    CREATE INDEX IF NOT EXISTS tool_history_run ON tool_history(run);
+    UPDATE tool_history SET status='interrupted' WHERE status='started';
     CREATE TABLE IF NOT EXISTS factory_state (id TEXT PRIMARY KEY, state TEXT NOT NULL);
   `);
+  if (!db.prepare("PRAGMA table_info(runs)").all().some(column => column.name === "operation")) {
+    db.exec("ALTER TABLE runs ADD COLUMN operation TEXT");
+  }
   db.exec(
     "UPDATE runs SET status='attention',error='INTERRUPTED_OUTCOME_UNKNOWN' WHERE status='running'",
   );
@@ -37,29 +45,37 @@ export function openWorkspace(dir) {
         .run(runtime, revision).changes === 1
     );
   }
-  const get = (id) =>
-    db
+  function get(id) {
+    const row = db
       .prepare(
-        "SELECT runs.id,feature,prompt,runtime,revision,status,result,error,replacement FROM runs LEFT JOIN restarts ON restarts.original=runs.id WHERE runs.id=?",
+        "SELECT runs.id,feature,prompt,runtime,revision,status,result,error,replacement,operation FROM runs LEFT JOIN restarts ON restarts.original=runs.id WHERE runs.id=?",
       )
       .get(id);
-  function admit(id, feature, prompt) {
+    return row && { ...row, operation: row.operation ? JSON.parse(row.operation) : null };
+  }
+  function saveMacResult(id, result) {
+    db.prepare(`INSERT INTO runs(id,feature,prompt,runtime,revision,status,result)
+      SELECT ?, 'chat', 'Mac task result', 'lightweight', revision, 'complete', ? FROM settings WHERE singleton=1
+      ON CONFLICT(id) DO NOTHING`).run(id, result);
+    const row = get(id);
+    return row?.feature === "chat" && row.prompt === "Mac task result" && row.status === "complete" && row.result === result;
+  }
+  function admit(id, feature, prompt, operation = null) {
     // A single SQL statement snapshots the selection and creates the run.
     const added = db
       .prepare(
-        `INSERT INTO runs(id,feature,prompt,runtime,revision,status)
-      SELECT ?,?,?,runtime,revision,'running' FROM settings WHERE runtime IS NOT NULL
+        `INSERT INTO runs(id,feature,prompt,runtime,revision,status,operation)
+      SELECT ?,?,?,runtime,revision,'running',? FROM settings WHERE runtime IS NOT NULL
       ON CONFLICT(id) DO NOTHING`,
       )
-      .run(id, feature, prompt).changes;
+      .run(id, feature, prompt, operation ? JSON.stringify(operation) : null).changes;
     return { added, run: get(id) };
   }
-  function admitChild(parentId, feature, prompt, id) {
+  function admitChild(parentId, feature, prompt, id, operation = null) {
     const parent = get(parentId);
     if (
       parent?.status !== "running" ||
-      parent.feature !== "chat" ||
-      parent.runtime !== "lightweight"
+      parent.feature !== "chat"
     )
       throw Error("PARENT_RUN_INACTIVE");
     const existing = db
@@ -67,14 +83,14 @@ export function openWorkspace(dir) {
       .get(parentId, feature);
     if (existing) {
       const run = get(existing.child);
-      if (run.prompt !== prompt) throw Error("FEATURE_ALREADY_STARTED");
+      if (run.prompt !== prompt || run.operation?.id !== operation?.id) throw Error("FEATURE_ALREADY_STARTED");
       return { added: false, run };
     }
     db.exec("BEGIN IMMEDIATE");
     try {
       db.prepare(
-        "INSERT INTO runs(id,feature,prompt,runtime,revision,status) VALUES (?,?,?,?,?,'running')",
-      ).run(id, feature, prompt, parent.runtime, parent.revision);
+        "INSERT INTO runs(id,feature,prompt,runtime,revision,status,operation) VALUES (?,?,?,?,?,'running',?)",
+      ).run(id, feature, prompt, parent.runtime, parent.revision, operation ? JSON.stringify(operation) : null);
       db.prepare("INSERT INTO child_runs VALUES (?,?,?)").run(
         parentId,
         feature,
@@ -86,6 +102,19 @@ export function openWorkspace(dir) {
       throw error;
     }
     return { added: true, run: get(id) };
+  }
+  function admitDelegate(parent, role, brief, id) {
+    db.exec("BEGIN IMMEDIATE");
+    try {
+      const source = get(parent);
+      if (source?.feature !== "delegation" || source.status !== "running" || source.operation?.agent !== role)
+        throw Error("PARENT_RUN_INACTIVE");
+      db.prepare("INSERT INTO runs(id,feature,prompt,runtime,revision,status,operation) VALUES(?,'agent',?,?,?,'running',?)")
+        .run(id, brief, source.runtime, source.revision, JSON.stringify({ parent, role }));
+      db.prepare("INSERT INTO child_runs VALUES(?,?,?)").run(parent, "agent", id);
+      db.exec("COMMIT");
+      return get(id);
+    } catch (e) { db.exec("ROLLBACK"); throw e; }
   }
   function restart(originalId, replacementId, runtime, revision) {
     db.exec("BEGIN IMMEDIATE");
@@ -105,13 +134,14 @@ export function openWorkspace(dir) {
       if (
         original.status !== "running" ||
         original.runtime === runtime ||
-        original.feature === "imagine"
+        ["imagine", "agent"].includes(original.feature)
       )
         throw Error("RUN_NO_LONGER_ELIGIBLE");
       const { added, run } = admit(
         replacementId,
         original.feature,
         original.prompt,
+        original.operation,
       );
       if (!added) throw Error("REQUEST_ID_IN_USE");
       db.prepare("INSERT INTO restarts VALUES (?,?)").run(
@@ -134,6 +164,8 @@ export function openWorkspace(dir) {
     select,
     admit,
     admitChild,
+    admitDelegate,
+    saveMacResult,
     restart,
     get,
     close() {

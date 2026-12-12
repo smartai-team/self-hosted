@@ -1,0 +1,59 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Work &amp; automations · Smart AI Teams</title>
+    <link rel="stylesheet" href="/workspace.css" />
+    <script type="module" src="/operations.js"></script>
+  </head>
+  <body>
+    <header>
+      <a class="brand" href="/">Smart AI Teams</a>
+      <nav><a href="/">Workspace</a></nav>
+    </header>
+    <main>
+      <h1>Work &amp; automations</h1>
+      <form id="editor">
+        <label
+          >Type<select id="kind">
+            <option value="task">Task</option>
+            <option value="workflow">Workflow</option>
+            <option value="factory">Custom Factory</option>
+            <option value="delegation">Agent handoff</option>
+            <option value="skill">Skill</option>
+            <option value="pulse">Pulse</option>
+            <option value="connector">Read connector</option>
+            <option value="artifact">Text artifact</option>
+          </select></label
+        >
+        <label>Name<input id="name" maxlength="64" required /></label
+        ><label id="body-label"
+          ><span id="body-title">Description</span
+          ><textarea id="body" rows="4"></textarea>
+        </label>
+        <label id="slug-label" hidden
+          ><span id="slug-title"></span><input id="slug" maxlength="64"
+        /></label>
+        <label id="state-label"
+          >Status<select id="task-state">
+            <option value="open">Open</option>
+            <option value="doing">In progress</option>
+            <option value="done">Done</option>
+          </select></label
+        >
+        <label id="publish-label" hidden
+          ><input id="published" type="checkbox" /> Publish this text at a
+          public link</label
+        >
+        <button>Save</button
+        ><button id="cancel" type="button" hidden>Cancel edit</button>
+      </form>
+      <p role="status" id="status"></p>
+      <h2>Saved work</h2>
+      <div id="entries"></div>
+      <h2>Schedules</h2>
+      <div id="timers"></div>
+    </main>
+  </body>
+</html>

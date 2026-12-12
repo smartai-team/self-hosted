@@ -4,7 +4,7 @@ let monitoring;
 let displayRequest = 0;
 let restartChoice;
 const names = {
-  chat: "Chat",
+  chat: "Chat", agent: "Subagent", sms: "SMS draft", connector: "Connector", workflow: "Workflow", skill: "Skill", delegation: "Agent handoff", pulse: "Pulse",
   build: "Build",
   imagine: "Imagine",
   factory: "Factory",
@@ -76,7 +76,7 @@ function listRestarts() {
         (run.feature === "factory"
           ? "The Factory starts again at its first step. Completed steps may repeat. "
           : "The new attempt starts from the beginning. ") +
-        (run.feature === "chat" && run.runtime === "lightweight"
+        (run.feature === "chat"
           ? "Any SAT runs already started by this chat continue independently. "
           : "") +
         "The original attempt stays in your history.";
@@ -159,6 +159,44 @@ async function load() {
     $("runs").append(button);
   }
 }
+function showAction(box, run, action) {
+  const p = action.payload;
+  const label = document.createElement("p");
+  box.append(label);
+  if (action.status === "saved") {
+    label.textContent = (p.created ? "Created " : "Updated ") + action.kind + " · " + p.value.name;
+    return;
+  }
+  const publish = action.kind === "publish";
+  const title = publish ? "Publish " : p.previous ? "Change schedule for " : "Schedule ";
+  label.textContent = title + p.name + " · " + action.status;
+  if (action.status === "approved" && publish) {
+    const link = document.createElement("a");
+    link.href = "/published/" + p.operation;
+    link.textContent = "Open public link";
+    box.append(link);
+  }
+  if (action.status !== "pending" || run.status !== "complete") return;
+  const preview = document.createElement("pre");
+  preview.textContent = publish
+    ? "Anyone with the link can read this text without signing in.\n\n" + p.body
+    : (p.previous ? "Previously every " + p.previous.minutes + " minutes. " : "") +
+      "Run every " + p.minutes + " minutes, starting one interval after approval. " +
+      "Each run may incur AI charges. Stop it in Work and automations.\n\n" + p.brief;
+  box.append(preview);
+  for (const approve of [true, false]) {
+    const button = document.createElement("button");
+    button.textContent = approve ? (publish ? "Publish publicly" : "Approve schedule") : "Decline";
+    button.onclick = async () => {
+      button.disabled = true;
+      try {
+        await api("/api/chat/review", { id: action.id, approve });
+        if (box.contains(button)) await show(run.id);
+      } catch (err) { report(err); button.disabled = false; }
+    };
+    box.append(button);
+  }
+}
 async function show(id) {
   const version = ++displayRequest;
   clearTimeout(monitoring);
@@ -200,6 +238,19 @@ async function show(id) {
     text.textContent = run.result || run.error;
     box.append(text);
   }
+  if (run.tools?.length) {
+    const details = document.createElement("details");
+    const summary = document.createElement("summary");
+    summary.textContent = "Tool history · " + run.tools.length;
+    details.append(summary);
+    for (const item of run.tools) {
+      const row = document.createElement("p");
+      row.textContent = item.tool.replace(/^sat_/, "").replaceAll("_", " ") + " · " + item.status;
+      details.append(row);
+    }
+    box.append(details);
+  }
+  for (const action of run.actions || []) showAction(box, run, action);
   await load();
 }
 $("runtime-form").onsubmit = async (event) => {
@@ -230,7 +281,7 @@ $("runtime-form").onsubmit = async (event) => {
 };
 function updateActionControl() {
   const eligible =
-    state.runtime === "lightweight" && $("feature").value === "chat";
+    $("feature").value === "chat";
   $("action-permission").hidden = !eligible;
   if (!eligible) $("allow-actions").checked = false;
 }

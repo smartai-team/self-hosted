@@ -24,19 +24,45 @@ First launch asks you to choose **OpenClaw**, **Hermes Agent**, or **Smart AI Te
 
 Change the workspace choice under **Settings**. New chats, Builds, and Factory runs use the saved choice. Active runs finish on their original runtime unless you select **Restart on…** for a particular run and confirm. Restart sends the original brief to the newly saved runtime. A Factory repeats from its first step. An outstanding provider request may still finish and bill your account. Both attempts appear in history. Imagine calls the image provider directly. Recent runs preserve replies, HTML previews, images, and Factory results in the workspace volume.
 
-## Lightweight agent workspace and tools
+## Workspace tools in Chat
 
 Place the files you want the agent to use in the `workspace/` directory beside `compose.yaml`. For example, put its identity and voice in `workspace/soul.md`, its working instructions in `workspace/agent.md`, and a project brief in `workspace/briefs/launch.md`. Compose mounts this directory read-only. Ensure its directories and shared files are readable by the container user (UID 1000). Keep credentials in the separate installation `.env`. The text used by the agent goes to your configured AI provider.
 
-At the start of a lightweight Chat, Build, or Factory run, the harness loads the first 8,192 characters from each root instruction file. It recognizes `SOUL.md`, `AGENT.md`, and `AGENTS.md` regardless of case. The agent can list folders, read text files in pages, search for exact text, inspect SAT runs and their artifacts, and read Factory step receipts. Shared text files can be up to 1 MiB. Hidden paths and links are excluded.
+At the start of Chat, Build, or a Factory run, SAT loads the first 8,192 characters from each root instruction file. It recognizes `SOUL.md`, `AGENT.md`, and `AGENTS.md` regardless of case. The agent can list folders, read text files in pages, search for exact text, inspect SAT runs and their artifacts, and read Factory step receipts. Shared text files can be up to 1 MiB. Hidden paths and links are excluded.
 
-To start a SAT action from Chat, enable **Allow this chat to start Builds, images, and Factories using my AI key** for that message. For example, ask “Read briefs/launch.md and start a Build for that landing page.” The child appears in Recent runs with its own ID. A chat can start one run of each type. A child uses the parent’s runtime choice and continues independently if the chat ends or restarts. Each tool round and provider-backed child can incur usage charges.
+To start a SAT action from Chat, enable **Allow this chat** for that message. For example, ask “Read briefs/launch.md and start a Build for that landing page.” The child appears in Recent runs with its own ID. A chat can start one run of each type. A child uses the parent’s runtime choice and continues independently if the chat ends or restarts. Each tool round and provider-backed child can incur usage charges.
 
 ## Operation
 
 Compose provisions one workspace for one trusted owner. Named volumes hold the workspace SQLite database and gateway state. `docker compose stop` stops all services. `docker compose up -d` starts them again. Back up all three volumes while stopped and protect the configuration secrets separately. Deleting the volumes deletes this installation’s data. An interrupted run is marked for attention after restart. Inspect its outcome before submitting a new request that could incur another charge.
 
-The included workspace supports a single chat history, static HTML Builds, PNG images, and an on-demand draft-and-review Factory. The hosted product has additional workflows. Billing and Cloud administration stay in the private Cloud repository.
+The workspace supports a single owner and chat history, static HTML Builds, PNG images, custom step-by-step Factories and the work and automation features below. The hosted product has additional workflows. Billing and Cloud administration stay in the private Cloud repository.
+
+## Work and automations
+
+Open **Work & automations** from the workspace. Tasks and text artifacts live in the workspace database across engine switches. You can edit, delete, publish or unpublish a text artifact. Publishing makes its text readable without signing in via its public link. Builds and generated images retain their separate preview URLs.
+
+Save a workflow or Factory with one step per line using `step name | SAT role | instructions`. A workflow passes the preceding result to the next step. A custom Factory uses the shared Factory executor, including intake, evaluation and owner review. An **Agent handoff** gives a named SAT role a separate provider session and a durable child run, then returns its answer to the parent. Roles run on the selected engine using the provisioned main agent. The parent and child keep the runtime selected at admission. These are local SAT handoffs. Remote A2A federation is outside this implementation.
+
+A **Skill** runs the instructions from `workspace/skills/<name>/SKILL.md` (up to 8,192 characters). Each **Pulse** receives its instructions, the open task names and statuses, and recent run statuses. Saved operations can run immediately or on an interval in minutes. The schedule uses the definition and engine selected at the time it fires. Missed intervals coalesce into one run after downtime; SQLite records admission and advances the schedule in the same transaction. See Recent runs for results. A scheduled run uses your provider account.
+
+In Chat, use `/file briefs/launch.md` or `/files .` to read the first page of a shared file or directory. For any runtime, enter `/run Saved operation name` or `/artifact Draft title` on the first line and the brief on the following lines. Enable chat actions for these commands. A draft artifact stays private until the owner publishes it. All three chat engines receive the same SAT tool definitions. Lightweight and OpenClaw use Responses function calls. The bundled Hermes server uses a turn-specific JSON request format that SAT validates before calling a tool. Model behavior varies. Check **Tool history**, **Recent runs** and the actual saved item before repeating a request.
+
+With actions off, Chat can inspect shared files, saved work, schedules, runs and Factory steps. With actions on, try “Mark the launch checklist done”, “Save a draft called Launch brief”, “Start Imagine with a square illustration of an orchard”, or “Run my saved weekly review every 10080 minutes.” This setting applies to one chat message. A public text artifact and a new or changed recurring schedule require a second decision in the chat result. Only an authenticated owner can approve. Editing a published artifact requires the workspace editor. A schedule is an interval in minutes from approval. It uses the selected engine and current saved operation when it fires. Stop it from **Work & automations**.
+
+The shared file mount stays read-only. The bundled runtime containers do not get the SAT database or an unrestricted shell tool through this integration. The previous unmodified SAT gateway template receives the named client tools on startup. Custom gateway configurations stay unchanged. For a customized gateway, review the named tools in `deploy/openclaw.json` against local policy before adding them to its allowlist. Keep `fs.workspaceOnly` enabled.
+
+### Connectors and inbound SMS
+
+A **Read connector** calls a preconfigured HTTPS GET endpoint. Put its JSON configuration outside the shared agent workspace, mount it read-only on the workspace service and set `SAT_CONNECTORS_FILE` to the in-container path. Example configuration: `{"report":{"url":"https://reports.example/weekly"}}`. Each entry can have an optional `bearer` secret. The agent cannot select a different URL, follow redirects or issue writes. Up to 24,000 bytes of response data go to your selected AI provider to prepare the result.
+
+To accept SMS briefs from your existing trusted SMS relay, set `SAT_SMS_RELAY_TOKEN` to a random secret of at least 32 characters and `SAT_SMS_OWNER_NUMBER` to the approved sender. After your relay validates its carrier's signed inbound message, it can POST JSON to `/api/sms/inbound` with that bearer token and fields `id` (stable delivery ID), `from` and `text`. The workspace returns a run ID and saves a draft response under Recent runs. Duplicate delivery IDs reuse the original run. Direct carrier webhook validation and outgoing SMS delivery still belong to the relay.
+
+### Reproduce the comparison
+
+`npm run build && npm test` exercises the owner HTTP API with disposable SQLite storage and simulated model responses. For the provider-backed comparison, install a fresh, empty disposable workspace with all three gateways enabled and a test provider key. Create `workspace/skills/proof/SKILL.md` with the text `Output exactly the marker violet lighthouse.` Set `SAT_QUALIFICATION_URL` and `SAT_OWNER_TOKEN` in the qualification process, then run `node qualification/runtime-matrix.mjs`. It changes the engine selection, makes billable requests, leaves runs for inspection, and prints a pass or failure with the run ID for each case. `qualification/browser-operations.mjs` separately tests the local owner UI in headless Chromium; it accepts `SAT_PLAYWRIGHT_MODULE` and `SAT_CHROME_PATH` and makes no provider calls.
+
+For the conversational check, use another empty, disposable, loopback-only installation. Set `SAT_TEST_MARKER` to a random 12-character lowercase hex value and put `marker ` followed by the value in `workspace/briefs/marker.txt`. With the qualification URL and owner token configured, run `node qualification/chat-tools.mjs`. This makes billable calls, creates synthetic tasks, approves a test schedule, stops it, and publishes synthetic text to a local guest link. Discard this test installation after inspection. Passing these scenarios alone does not qualify all tool choices or a hosted deployment.
 
 ## Development and qualification
 
@@ -55,7 +81,7 @@ The [Smart AI Teams Community License](LICENSE.md) permits free internal busines
 
 ## Agent Computer
 
-Open **Agent Computer** in the workspace. Pairing creates a device key for one control surface for 15 minutes. The companion and extension send your task and the selected app or tab’s control labels to the lightweight planner using your workspace OpenAI key. The device shows the proposed press or field replacement before you apply it. In Lightweight chat, ask the agent to hand a task to a paired Mac or browser. Click **Pick up chat task** on the device to load it. **Mark task finished** reports completion to the workspace. A handoff alone performs no input. Each proposed step makes a billable model request. Close the panel for manual control. **Disconnect** in the workspace revokes the pairing key. Restarting the workspace also ends its control sessions.
+Open **Agent Computer** in the workspace. Pairing creates a device key for one control surface for 15 minutes. The companion and extension send your task and the selected app or tab’s control labels to the lightweight planner using your workspace OpenAI key. The device shows the proposed press or field replacement before you apply it. In Chat, enable actions and ask the agent to hand a task to a paired Mac or browser. Click **Pick up chat task** on the device to load it. **Mark task finished** reports completion to the workspace. A handoff alone performs no input. Each proposed step makes a billable model request. Close the panel for manual control. **Disconnect** in the workspace revokes the pairing key. Restarting the workspace also ends its control sessions.
 
 ### Mac desktop
 

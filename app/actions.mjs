@@ -1,3 +1,5 @@
+import { workspaceFiles } from "./workspace-files.mjs";
+import { workspaceOperations, runOperation } from "./operations.mjs";
 import { createSatTools } from "./sat-tools.mjs";
 import { randomUUID } from "node:crypto";
 import { factoryResultInstructions } from "../dist/factories/resultInstructions.js";
@@ -19,13 +21,15 @@ async function runFactory(workspace, run, turn) {
     scheduleState: "paused",
     pendingManualId: run.id,
     lastTickAt: null,
-    name: "Draft and review",
+    name: run.operation?.name ?? "Draft and review",
     objective: run.prompt.slice(0, 850),
     owner: "owner@workspace.local",
     agentMode: "single",
     agentId: "main",
     approvalLevel: "l1",
-    steps: [
+    steps: run.operation?.steps.map(step => ({
+      id: randomUUID(), name: step.name, agentId: "main", instructions: "Act as " + step.agent + ". " + step.instructions,
+    })) ?? [
       {
         id: randomUUID(),
         agentId: "main",
@@ -101,9 +105,10 @@ async function runFactory(workspace, run, turn) {
       const answer = await turn({
         agent: agentId,
         session: sessionKey,
-        prompt,
+        prompt:run.runtime==="hermes" ? prompt+"\nReturn a JSON object with outcome, output, approved and a nonempty handoff to the next step. Report a blocker only if the work cannot proceed." : prompt,
         signal,
-        instructions: factoryResultInstructions,
+        factoryResult: true,
+        instructions: factoryResultInstructions + " Provide a nonempty handoff for every completed step. Set approved to false unless instructed to approve.",
         history: run.runtime === "lightweight" ? history : undefined,
       });
       conversations.set(sessionKey, [
@@ -116,7 +121,12 @@ async function runFactory(workspace, run, turn) {
   });
   const state = load();
   if (outcome !== "review" || state.ticket.factoryRun?.state !== "complete")
-    throw Error("FACTORY_NEEDS_ATTENTION");
+    {
+      const code=state.ticket.factoryRun?.error;
+      console.warn(JSON.stringify({event:"factory_attention",run:run.id,runtime:run.runtime,
+        steps:state.receipts.length,code:typeof code==="string" && /^[A-Z_]+$/.test(code)?code:"UNCONFIRMED"}));
+      throw Error("FACTORY_NEEDS_ATTENTION");
+    }
   return {
     text: state.receipts.map((r) => r.name + "\n" + r.output).join("\n\n"),
   };
@@ -133,7 +143,7 @@ export async function execute(
 ) {
   // Use the immutable admission record for every step, including Factory handoffs.
   const sat =
-    run.runtime === "lightweight" && run.feature !== "imagine"
+    run.feature === "chat" || (run.runtime === "lightweight" && run.feature !== "imagine")
       ? await createSatTools(
           workspace,
           run,
@@ -143,6 +153,8 @@ export async function execute(
           run.feature === "chat" ? computers : undefined,
         )
       : undefined;
+  const sharedGuidance = !sat && ["chat", "build", "factory"].includes(run.feature)
+    ? await workspaceFiles(env.SAT_AGENT_WORKSPACE || "./workspace").guidance() : "";
   const turn = (request) => {
     signal.throwIfAborted();
     return router.run(run.runtime, {
@@ -154,7 +166,7 @@ export async function execute(
               .filter(Boolean)
               .join("\n\n"),
           }
-        : {}),
+        : sharedGuidance ? { instructions: [sharedGuidance, request.instructions].filter(Boolean).join("\n\n") } : {}),
       signal: request.signal
         ? AbortSignal.any([signal, request.signal])
         : signal,
@@ -167,6 +179,34 @@ export async function execute(
   };
   switch (run.feature) {
     case "chat": {
+      const root = env.SAT_AGENT_WORKSPACE || "./workspace";
+      const [first, ...lines] = run.prompt.split("\n");
+      const command = /^\/(run|artifact|file|files)\s+(.+)$/.exec(first.trim());
+      if (command) {
+        const [, name, argument] = command;
+        if (name === "file" || name === "files") {
+          const files = workspaceFiles(root);
+          return { text: name === "file" ? (await files.read(argument)).text :
+            (await files.list(argument)).entries.map(entry => entry.name).join("\n") };
+        }
+        if (!startChild) throw Error("CHAT_ACTION_PERMISSION_REQUIRED");
+        const brief = lines.join("\n").trim();
+        if (!brief) throw Error("BRIEF_REQUIRED_ON_NEXT_LINE");
+        const work = workspaceOperations(workspace.db);
+        if (name === "artifact") {
+          if (argument.length > 64) throw Error("ARTIFACT_NAME_TOO_LONG");
+          const text = await turn({ ...request, prompt: brief, instructions: "Write the requested text artifact. Return its contents." });
+          signal.throwIfAborted();
+          if (text.length > 24000) throw Error("ARTIFACT_TOO_LARGE");
+          const entry = work.save(randomUUID(), 0, { kind: "artifact", name: argument, body: text, published: false });
+          return { text: "Saved draft artifact “" + entry.name + "” (" + entry.id + ")." };
+        }
+        const candidates = work.list().filter(e => (e.id === argument || e.name === argument) && work.runnable(e));
+        if (candidates.length !== 1) throw Error(candidates.length ? "AMBIGUOUS_OPERATION_NAME" : "OPERATION_UNAVAILABLE");
+        const op = candidates[0];
+        const child = startChild(op.kind, brief, op);
+        return { text: "Started " + op.name + " (" + child.id + "). Follow it in Recent runs." };
+      }
       const rows = workspace.db
         .prepare(
           "SELECT prompt,result FROM runs WHERE feature='chat' AND status='complete' ORDER BY rowid DESC LIMIT 12",
@@ -204,6 +244,13 @@ export async function execute(
       if (!built.ok || !content) throw Error("BUILD_WRITE_FAILED");
       return { text: content };
     }
+    case "sms":
+    case "connector":
+    case "workflow":
+    case "delegation":
+    case "pulse":
+    case "skill":
+      return runOperation(workspace, run, turn, env.SAT_AGENT_WORKSPACE || "./workspace", env, signal);
     case "factory":
       return runFactory(workspace, run, turn);
     case "imagine": {

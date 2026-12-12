@@ -3,16 +3,58 @@
     "mode": "local",
     "bind": "lan",
     "port": 18789,
-    "auth": { "mode": "token", "token": "${OPENCLAW_GATEWAY_TOKEN}" },
-    "controlUi": { "enabled": false },
-    "http": { "endpoints": { "responses": { "enabled": true } } }
+    "auth": {
+      "mode": "token",
+      "token": "${OPENCLAW_GATEWAY_TOKEN}"
+    },
+    "controlUi": {
+      "enabled": false
+    },
+    "http": {
+      "endpoints": {
+        "responses": {
+          "enabled": true
+        }
+      }
+    }
   },
   "agents": {
     "defaults": {
-      "model": { "primary": "openai/gpt-4.1-mini" },
+      "model": {
+        "primary": "openai/gpt-4.1-mini"
+      },
       "skipBootstrap": true
     },
-    "entries": { "main": {} }
+    "entries": {
+      "main": {}
+    }
   },
-  "tools": { "allow": ["read"], "fs": { "workspaceOnly": true } }
+  "tools": {
+    "allow": [
+      "read",
+      "list_workspace_files",
+      "read_workspace_file",
+      "search_workspace_file",
+      "sat_list_runs",
+      "sat_read_run",
+      "sat_factory_receipts",
+      "sat_list_work",
+      "sat_read_work",
+      "sat_run_operation",
+      "sat_list_computers",
+      "sat_request_computer",
+      "sat_start_run",
+      "sat_list_schedules",
+      "sat_create_task",
+      "sat_update_task",
+      "sat_draft_artifact",
+      "sat_update_artifact",
+      "sat_publish_artifact",
+      "sat_create_schedule",
+      "sat_update_schedule"
+    ],
+    "fs": {
+      "workspaceOnly": true
+    }
+  }
 }

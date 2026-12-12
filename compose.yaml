@@ -17,6 +17,9 @@ services:
       SAT_AGENT_WORKSPACE: /agent-workspace
       SAT_OWNER_TOKEN: ${SAT_OWNER_TOKEN:?Set a workspace owner token}
       OPENAI_API_KEY: ${OPENAI_API_KEY:?Set your AI provider key}
+      SAT_SMS_RELAY_TOKEN: ${SAT_SMS_RELAY_TOKEN:-}
+      SAT_SMS_OWNER_NUMBER: ${SAT_SMS_OWNER_NUMBER:-}
+      SAT_CONNECTORS_FILE: ${SAT_CONNECTORS_FILE:-}
       OPENCLAW_BASE_URL: http://openclaw:18789
       OPENCLAW_GATEWAY_TOKEN: ${OPENCLAW_GATEWAY_TOKEN:?Set an OpenClaw gateway token}
       HERMES_BASE_URL: http://hermes:8642
@@ -40,13 +43,11 @@ services:
     entrypoint: ["/bin/sh", "-ec"]
     command:
       - |
-        if [ ! -f /home/node/.openclaw/openclaw.json ]; then
-          umask 077
-          cp /etc/sat/openclaw.json /home/node/.openclaw/openclaw.json
-        fi
+        node /etc/sat/init-openclaw.mjs
         exec node /app/openclaw.mjs gateway --port 18789
     volumes:
       - openclaw:/home/node/.openclaw
+      - ./deploy/init-openclaw.mjs:/etc/sat/init-openclaw.mjs:ro
       - ./deploy/openclaw.json:/etc/sat/openclaw.json:ro
     environment:
       OPENCLAW_CONFIG_PATH: /home/node/.openclaw/openclaw.json
