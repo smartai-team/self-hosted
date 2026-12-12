@@ -18,11 +18,32 @@
         <form id="runtime-form">
           <fieldset id="choices"><legend>Workspace runtime</legend></fieldset>
           <p>
-            Changes apply to new runs. Existing results stay in this workspace.
+            New runs use the saved runtime. You can let active runs finish or
+            restart them individually after saving.
           </p>
           <button type="submit" id="save">Save runtime</button>
         </form>
       </section>
+      <section id="restart-panel" aria-labelledby="restart-title" hidden>
+        <h2 id="restart-title" tabindex="-1">Runs using a previous runtime</h2>
+        <div id="restart-list"></div>
+      </section>
+      <dialog
+        id="restart-dialog"
+        aria-labelledby="restart-heading"
+        aria-describedby="restart-brief restart-impact restart-cost"
+      >
+        <h2 id="restart-heading">Restart this run?</h2>
+        <p id="restart-brief"></p>
+        <p id="restart-impact"></p>
+        <p id="restart-cost">
+          The original provider request may still finish and incur charges. The
+          new attempt can incur additional charges and produce a different
+          result.
+        </p>
+        <button type="button" id="keep-running" autofocus>Keep running</button>
+        <button type="button" id="confirm-restart">Restart now</button>
+      </dialog>
       <section id="workspace" hidden>
         <div class="heading">
           <h1>Workspace</h1>

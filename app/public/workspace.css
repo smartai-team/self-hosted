@@ -149,3 +149,26 @@ iframe {
     --accent: #9cbaff;
   }
 }
+
+dialog {
+  width: min(32rem, 92vw);
+  padding: 1.5rem;
+  color: var(--ink);
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: 12px;
+}
+dialog::backdrop {
+  background: rgb(0 0 0 / 55%);
+}
+dialog h2 {
+  margin-top: 0;
+}
+#restart-list p,
+#restart-brief {
+  overflow-wrap: anywhere;
+}
+#keep-running {
+  background: var(--bg);
+  color: var(--ink);
+}

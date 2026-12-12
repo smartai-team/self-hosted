@@ -1,5 +1,5 @@
 import http from "node:http";
-import { createHash, timingSafeEqual } from "node:crypto";
+import { createHash, randomUUID, timingSafeEqual } from "node:crypto";
 import { readFile } from "node:fs/promises";
 import { pathToFileURL } from "node:url";
 import {
@@ -30,13 +30,62 @@ export function startWorkspace(env = process.env) {
   );
   const workspace = openWorkspace(env.SAT_DATA_DIR || "./workspace-data");
   const router = createRuntimeRouter(env);
-  const pending = new Set();
+  const pending = new Map();
   const options = () =>
     Object.entries(runtimeLabels).map(([id, label]) => ({
       id,
       label,
       configured: router.configured(id),
     }));
+  function launch(run) {
+    const controller = new AbortController();
+    pending.set(run.id, controller);
+    const started = performance.now();
+    console.info(
+      JSON.stringify({
+        event: "run_started",
+        run: run.id,
+        feature: run.feature,
+        runtime: run.runtime,
+      }),
+    );
+    void execute(workspace, run, router, env, controller.signal)
+      .then(({ text, image }) => {
+        workspace.db
+          .prepare(
+            "UPDATE runs SET status='complete',result=?,image=? WHERE id=? AND status='running'",
+          )
+          .run(text, image || null, run.id);
+      })
+      .catch((err) => {
+        const code =
+          err.name === "TimeoutError"
+            ? "RUNTIME_TIMEOUT"
+            : err.cause?.code === "ECONNREFUSED"
+              ? "RUNTIME_CONNECTION_REFUSED"
+              : /^[A-Z][A-Z0-9_]{1,70}$/.test(err.message)
+                ? err.message
+                : "RUNTIME_FAILED";
+        workspace.db
+          .prepare(
+            "UPDATE runs SET status='attention',error=? WHERE id=? AND status='running'",
+          )
+          .run(code, run.id);
+      })
+      .finally(() => {
+        pending.delete(run.id);
+        const saved = workspace.get(run.id);
+        console.info(
+          JSON.stringify({
+            event: "run_finished",
+            run: run.id,
+            status: saved.status,
+            error: saved.error,
+            elapsedMs: Math.round(performance.now() - started),
+          }),
+        );
+      });
+  }
   const server = http.createServer(async (req, res) => {
     function reply(code, data) {
       res.writeHead(code, { "Content-Type": "application/json" });
@@ -72,6 +121,11 @@ export function startWorkspace(env = process.env) {
         return reply(200, {
           ...workspace.settings(),
           options: options(),
+          restartable: workspace.db
+            .prepare(
+              "SELECT id,feature,runtime,prompt FROM runs WHERE status='running' AND feature!='imagine' AND runtime!=(SELECT runtime FROM settings WHERE singleton=1) ORDER BY rowid",
+            )
+            .all(),
           runs,
         });
       }
@@ -103,7 +157,7 @@ export function startWorkspace(env = process.env) {
       }
       if (
         req.method !== "POST" ||
-        !["/api/runtime", "/api/runs"].includes(path)
+        !["/api/runtime", "/api/runs", "/api/runs/restart"].includes(path)
       )
         return reply(404, { error: "NOT_FOUND" });
       if (
@@ -133,6 +187,39 @@ export function startWorkspace(env = process.env) {
       }
       if (!body || typeof body !== "object")
         return reply(400, { error: "INVALID_REQUEST" });
+      if (path === "/api/runs/restart") {
+        if (
+          !uuid.test(body.original) ||
+          !isRuntimeId(body.runtime) ||
+          !Number.isSafeInteger(body.revision)
+        )
+          return reply(400, { error: "INVALID_RESTART" });
+        try {
+          const { added, run } = workspace.restart(
+            body.original,
+            randomUUID(),
+            body.runtime,
+            body.revision,
+          );
+          if (added) {
+            pending.get(body.original)?.abort();
+            launch(run);
+          }
+          return reply(added ? 202 : 200, run);
+        } catch (error) {
+          if (error.message === "RUN_NOT_FOUND")
+            return reply(404, { error: error.message });
+          if (
+            [
+              "RUN_ALREADY_RESTARTED",
+              "RUN_NO_LONGER_ELIGIBLE",
+              "SETTINGS_CHANGED",
+            ].includes(error.message)
+          )
+            return reply(409, { error: error.message });
+          throw error;
+        }
+      }
       if (path === "/api/runtime") {
         if (!isRuntimeId(body.runtime) || !Number.isSafeInteger(body.revision))
           return reply(400, { error: "INVALID_RUNTIME" });
@@ -167,52 +254,7 @@ export function startWorkspace(env = process.env) {
       if (!run) return reply(409, { error: "SELECT_RUNTIME_FIRST" });
       if (run.prompt !== prompt || run.feature !== body.feature)
         return reply(409, { error: "REQUEST_ID_IN_USE" });
-      if (added) {
-        pending.add(run.id);
-        const started = performance.now();
-        console.info(
-          JSON.stringify({
-            event: "run_started",
-            run: run.id,
-            feature: run.feature,
-            runtime: run.runtime,
-          }),
-        );
-        void execute(workspace, run, router, env)
-          .then(({ text, image }) => {
-            workspace.db
-              .prepare(
-                "UPDATE runs SET status='complete',result=?,image=? WHERE id=?",
-              )
-              .run(text, image || null, run.id);
-          })
-          .catch((err) => {
-            const code =
-              err.name === "TimeoutError"
-                ? "RUNTIME_TIMEOUT"
-                : err.cause?.code === "ECONNREFUSED"
-                  ? "RUNTIME_CONNECTION_REFUSED"
-                  : /^[A-Z][A-Z0-9_]{1,70}$/.test(err.message)
-                    ? err.message
-                    : "RUNTIME_FAILED";
-            workspace.db
-              .prepare("UPDATE runs SET status='attention',error=? WHERE id=?")
-              .run(code, run.id);
-          })
-          .finally(() => {
-            pending.delete(run.id);
-            const saved = workspace.get(run.id);
-            console.info(
-              JSON.stringify({
-                event: "run_finished",
-                run: run.id,
-                status: saved.status,
-                error: saved.error,
-                elapsedMs: Math.round(performance.now() - started),
-              }),
-            );
-          });
-      }
+      if (added) launch(run);
       return reply(added ? 202 : 200, run);
     } catch {
       return reply(500, { error: "WORKSPACE_ERROR" });

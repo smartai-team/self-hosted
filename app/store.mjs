@@ -19,6 +19,7 @@ export function openWorkspace(dir) {
       id TEXT PRIMARY KEY, feature TEXT NOT NULL, prompt TEXT NOT NULL, runtime TEXT NOT NULL,
       revision INTEGER NOT NULL, status TEXT NOT NULL, result TEXT, image BLOB, error TEXT
     );
+    CREATE TABLE IF NOT EXISTS restarts (original TEXT PRIMARY KEY, replacement TEXT NOT NULL UNIQUE);
     CREATE TABLE IF NOT EXISTS factory_state (id TEXT PRIMARY KEY, state TEXT NOT NULL);
   `);
   db.exec(
@@ -38,7 +39,7 @@ export function openWorkspace(dir) {
   const get = (id) =>
     db
       .prepare(
-        "SELECT id,feature,prompt,runtime,revision,status,result,error FROM runs WHERE id=?",
+        "SELECT runs.id,feature,prompt,runtime,revision,status,result,error,replacement FROM runs LEFT JOIN restarts ON restarts.original=runs.id WHERE runs.id=?",
       )
       .get(id);
   function admit(id, feature, prompt) {
@@ -52,11 +53,53 @@ export function openWorkspace(dir) {
       .run(id, feature, prompt).changes;
     return { added, run: get(id) };
   }
+  function restart(originalId, replacementId, runtime, revision) {
+    db.exec("BEGIN IMMEDIATE");
+    try {
+      const original = get(originalId);
+      if (!original) throw Error("RUN_NOT_FOUND");
+      if (original.replacement) {
+        const run = get(original.replacement);
+        if (run.runtime !== runtime || run.revision !== revision)
+          throw Error("RUN_ALREADY_RESTARTED");
+        db.exec("COMMIT");
+        return { added: false, run };
+      }
+      const current = settings();
+      if (current.runtime !== runtime || current.revision !== revision)
+        throw Error("SETTINGS_CHANGED");
+      if (
+        original.status !== "running" ||
+        original.runtime === runtime ||
+        original.feature === "imagine"
+      )
+        throw Error("RUN_NO_LONGER_ELIGIBLE");
+      const { added, run } = admit(
+        replacementId,
+        original.feature,
+        original.prompt,
+      );
+      if (!added) throw Error("REQUEST_ID_IN_USE");
+      db.prepare("INSERT INTO restarts VALUES (?,?)").run(
+        originalId,
+        replacementId,
+      );
+      db.prepare("UPDATE runs SET status='restarted' WHERE id=?").run(
+        originalId,
+      );
+      db.exec("COMMIT");
+      return { added, run };
+    } catch (error) {
+      db.exec("ROLLBACK");
+      throw error;
+    }
+  }
   return {
     db,
     settings,
     select,
     admit,
+    restart,
     get,
     close() {
       db.close();

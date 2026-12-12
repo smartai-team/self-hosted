@@ -2,6 +2,7 @@ const $ = (id) => document.getElementById(id);
 let state;
 let monitoring;
 let displayRequest = 0;
+let restartChoice;
 const names = {
   chat: "Chat",
   build: "Build",
@@ -38,8 +39,73 @@ function report(err) {
 function runtimeName(id) {
   return state.options.find((r) => r.id === id)?.label || id;
 }
+function listRestarts() {
+  const list = $("restart-list");
+  list.replaceChildren();
+  $("restart-panel").hidden = !state.restartable.length;
+  for (const run of state.restartable) {
+    const row = document.createElement("div");
+    const label = document.createElement("p");
+    label.textContent =
+      names[run.feature] +
+      " on " +
+      runtimeName(run.runtime) +
+      " · " +
+      run.prompt;
+    const button = document.createElement("button");
+    button.textContent = "Restart on " + runtimeName(state.runtime) + "…";
+    button.onclick = () => {
+      restartChoice = {
+        original: run.id,
+        runtime: state.runtime,
+        revision: state.revision,
+      };
+      $("restart-heading").textContent =
+        "Restart this " +
+        names[run.feature] +
+        " on " +
+        runtimeName(state.runtime) +
+        "?";
+      $("restart-brief").textContent = run.prompt;
+      $("restart-impact").textContent =
+        "The workspace will stop waiting for " +
+        runtimeName(run.runtime) +
+        " and send the original brief to " +
+        runtimeName(state.runtime) +
+        ". " +
+        (run.feature === "factory"
+          ? "The Factory starts again at its first step. Completed steps may repeat. "
+          : "The new attempt starts from the beginning. ") +
+        "The original attempt stays in your history.";
+      $("restart-dialog").showModal();
+      $("keep-running").focus();
+    };
+    row.append(label, button);
+    list.append(row);
+  }
+}
+$("keep-running").onclick = () => $("restart-dialog").close();
+$("confirm-restart").onclick = async () => {
+  if (!restartChoice) return;
+  const choice = restartChoice;
+  restartChoice = null;
+  $("restart-dialog").close();
+  try {
+    const run = await api("/api/runs/restart", choice);
+    if (location.pathname === "/settings") {
+      location.assign("/?run=" + run.id);
+      return;
+    }
+    await load();
+    await show(run.id);
+  } catch (err) {
+    report(err);
+    await load();
+  }
+};
 async function load() {
   state = await api("/api/workspace");
+  listRestarts();
   const setup = !state.runtime || location.pathname === "/settings";
   $("setup").hidden = !setup;
   $("workspace").hidden = setup;
@@ -104,6 +170,15 @@ async function show(id) {
     monitoring = setTimeout(() => show(id).catch(report), 1000);
     return;
   }
+  if (run.status === "restarted") {
+    $("status").textContent = "Restarted";
+    const button = document.createElement("button");
+    button.textContent = "View replacement run";
+    button.onclick = () => show(run.replacement).catch(report);
+    box.append(button);
+    await load();
+    return;
+  }
   $("status").textContent = run.error || "Complete";
   if (run.status === "complete" && ["imagine", "build"].includes(run.feature)) {
     const el = document.createElement(
@@ -131,6 +206,16 @@ $("runtime-form").onsubmit = async (event) => {
       runtime: new FormData(event.target).get("runtime"),
       revision: state.revision,
     });
+    if (location.pathname === "/settings") {
+      await load();
+      if (state.restartable.length) {
+        $("status").textContent =
+          runtimeName(state.runtime) +
+          " saved. Choose a run to restart, or let it finish.";
+        $("restart-title").focus();
+        return;
+      }
+    }
     location.assign("/");
   } catch (err) {
     report(err);
@@ -163,4 +248,10 @@ $("run-form").onsubmit = async (event) => {
     $("submit").disabled = false;
   }
 };
-load().catch(report);
+load()
+  .then(() => {
+    const id = new URLSearchParams(location.search).get("run");
+    if (id && /^[a-f0-9-]{36}$/i.test(id) && location.pathname === "/")
+      return show(id);
+  })
+  .catch(report);

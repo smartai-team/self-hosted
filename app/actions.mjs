@@ -47,7 +47,9 @@ async function runFactory(workspace, run, turn) {
   };
   const save = (state) =>
     workspace.db
-      .prepare("UPDATE factory_state SET state=? WHERE id=?")
+      .prepare(
+        "UPDATE factory_state SET state=? WHERE id=? AND EXISTS (SELECT 1 FROM runs WHERE id=factory_state.id AND status='running')",
+      )
       .run(JSON.stringify(state), run.id);
   const load = () =>
     JSON.parse(
@@ -119,9 +121,17 @@ async function runFactory(workspace, run, turn) {
   };
 }
 
-export async function execute(workspace, run, router, env) {
+export async function execute(workspace, run, router, env, signal) {
   // Use the immutable admission record for every step, including Factory handoffs.
-  const turn = (request) => router.run(run.runtime, request);
+  const turn = (request) => {
+    signal.throwIfAborted();
+    return router.run(run.runtime, {
+      ...request,
+      signal: request.signal
+        ? AbortSignal.any([signal, request.signal])
+        : signal,
+    });
+  };
   const request = {
     agent: "main",
     session: "workspace:" + run.id,

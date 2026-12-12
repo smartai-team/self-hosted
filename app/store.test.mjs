@@ -30,3 +30,50 @@ test("settings persist and each run keeps its admission runtime across changes a
     rmSync(dir, { recursive: true, force: true });
   }
 });
+
+test("restart replaces one eligible attempt once, against the reviewed runtime revision", () => {
+  const dir = mkdtempSync(join(tmpdir(), "sat-restart-"));
+  const ws = openWorkspace(dir);
+  try {
+    ws.select("lightweight", 0);
+    for (const [id, feature] of [
+      ["a", "factory"],
+      ["b", "build"],
+      ["c", "chat"],
+      ["d", "imagine"],
+    ])
+      ws.admit(id, feature, "brief " + id);
+    ws.db
+      .prepare("UPDATE runs SET status='complete',result='saved' WHERE id='b'")
+      .run();
+    ws.select("hermes", 1);
+    assert.throws(
+      () => ws.restart("a", "early", "openclaw", 1),
+      /SETTINGS_CHANGED/,
+    );
+    assert.throws(
+      () => ws.restart("b", "unused", "hermes", 2),
+      /RUN_NO_LONGER_ELIGIBLE/,
+    );
+    assert.throws(
+      () => ws.restart("d", "unused", "hermes", 2),
+      /RUN_NO_LONGER_ELIGIBLE/,
+    );
+    const { run } = ws.restart("a", "new", "hermes", 2);
+    assert.equal(run.prompt, "brief a");
+    assert.equal(run.runtime, "hermes");
+    assert.equal(ws.get("a").status, "restarted");
+    assert.equal(ws.get("a").replacement, "new");
+    assert.equal(ws.restart("a", "retry", "hermes", 2).run.id, "new");
+    assert.equal(ws.get("retry"), undefined);
+    assert.equal(ws.get("b").result, "saved");
+    assert.equal(ws.get("c").status, "running");
+    assert.throws(
+      () => ws.restart("a", "different", "openclaw", 3),
+      /RUN_ALREADY_RESTARTED/,
+    );
+  } finally {
+    ws.close();
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
