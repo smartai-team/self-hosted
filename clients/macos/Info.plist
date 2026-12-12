@@ -1,5 +1,6 @@
 <?xml version="1.0" encoding="UTF-8"?><plist version="1.0"><dict>
 <key>CFBundleName</key><string>SAT Agent Computer</string><key>CFBundleIdentifier</key><string>com.smartaiteam.agentcomputer</string><key>CFBundleExecutable</key><string>SATComputer</string><key>CFBundlePackageType</key><string>APPL</string><key>CFBundleShortVersionString</key><string>0.1</string><key>CFBundleVersion</key><string>1</string><key>LSMinimumSystemVersion</key><string>14.0</string>
 <key>NSAppTransportSecurity</key><dict><key>NSAllowsLocalNetworking</key><true/></dict>
+<key>NSScreenCaptureUsageDescription</key><string>Preview the selected window locally before choosing whether to share its image with your paired workspace provider.</string>
 <key>NSAccessibilityUsageDescription</key><string>Read the controls of the app you select and apply the actions you approve.</string>
 <key>CFBundleURLTypes</key><array><dict><key>CFBundleURLName</key><string>SAT Agent Computer</string><key>CFBundleURLSchemes</key><array><string>sat-agent-computer</string></array></dict></array></dict></plist>

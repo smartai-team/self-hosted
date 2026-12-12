@@ -65,3 +65,48 @@ test("a chat handoff requires pickup and completion on its own paired device", (
   assert.equal(c.handoff(a.token, "r1").status, "owner_finished");
   assert.equal(c.paired()[0].handoff.run, "r1");
 });
+
+test("only a paired desktop reviewed image can receive an in-bounds visual click", async () => {
+  const jpeg = Buffer.from([255, 216, 255, 224, 255, 217]).toString("base64");
+  let count = 0;
+  const c = computerSessions({
+    configured: () => true,
+    run: async (_id, turn) => {
+      count++;
+      assert.equal(turn.reviewedWindowJpeg, jpeg);
+      assert.ok(!turn.prompt.includes(jpeg));
+      return '{"kind":"click","x":550,"y":250}';
+    },
+  });
+  const desktop = c.pair("desktop"),
+    browser = c.pair("browser");
+  const observation = {
+    ...body,
+    surface: "desktop",
+    elements: [],
+    reviewedWindowJpeg: jpeg,
+  };
+  await assert.rejects(
+    c.next(browser.token, { ...observation, surface: "browser" }),
+    /INVALID_OBSERVATION/,
+  );
+  await assert.rejects(
+    c.next(desktop.token, { ...observation, reviewedWindowJpeg: "/9j/AAAA" }),
+    /INVALID_OBSERVATION/,
+  );
+  assert.equal(count, 0);
+  const proposal = await c.next(desktop.token, observation);
+  assert.equal(proposal.action.kind, "click");
+  assert.throws(() => c.consume(desktop.token, "unreviewed"), /PROPOSAL_STALE/);
+  assert.ok(c.consume(desktop.token, proposal.id).ok);
+});
+test("a coordinate click is rejected on a semantic-only turn", async () => {
+  const c = computerSessions({
+    configured: () => true,
+    run: async () => '{"kind":"click","x":4,"y":5}',
+  });
+  await assert.rejects(
+    c.next(c.pair("browser").token, body),
+    /INVALID_PROPOSAL/,
+  );
+});

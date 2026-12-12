@@ -10,6 +10,7 @@ export const runtimeLabels = {
 export type RuntimeId = keyof typeof runtimeLabels;
 export type Message = { role: "user" | "assistant"; content: string };
 export interface Turn {
+  reviewedWindowJpeg?: string;
   toolkit?: {
     definitions: object[];
     invoke(name: string, args: unknown): Promise<unknown>;
@@ -53,6 +54,20 @@ export function createRuntimeRouter(
           (message) => ({ type: "message", ...message }),
         )
       : turn.prompt;
+    if (id === "lightweight" && turn.reviewedWindowJpeg) {
+      input = [
+        {
+          role: "user",
+          content: [
+            { type: "input_text", text: turn.prompt },
+            {
+              type: "input_image",
+              image_url: "data:image/jpeg;base64," + turn.reviewedWindowJpeg,
+            },
+          ],
+        },
+      ];
+    }
     if (id === "openclaw") {
       model = "openclaw/" + turn.agent;
       headers["x-openclaw-agent-id"] = turn.agent;

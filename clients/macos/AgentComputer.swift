@@ -13,6 +13,8 @@ private struct Proposal: Decodable {
   struct Action: Decodable {
     let kind: String
     let target: Int?
+    let x: Int?
+    let y: Int?
     let text: String?
     let message: String?
   }
@@ -93,7 +95,13 @@ private final class NoRedirect: NSObject, URLSessionTaskDelegate, @unchecked Sen
 }
 @MainActor private final class Controller: ObservableObject {
   @Published var apps: [NSRunningApplication] = []
-  @Published var pid: pid_t = 0 { didSet { invalidate() } }
+  @Published var pid: pid_t = 0 {
+    didSet {
+      choices = []
+      windowID = 0
+      invalidate()
+    }
+  }
   @Published var address = "http://127.0.0.1:3780" { didSet { invalidate() } }
   @Published var key = "" { didSet { invalidate() } }
   @Published var task = "" { didSet { invalidate() } }
@@ -101,6 +109,11 @@ private final class NoRedirect: NSObject, URLSessionTaskDelegate, @unchecked Sen
   @Published var handoffRun: String?
   @Published var busy = false
   @Published var review = ""
+  @Published var choices: [WindowChoice] = []
+  @Published var windowID: CGWindowID = 0 { didSet { invalidate() } }
+  @Published var preview: ReviewedWindow?
+  @Published var marker: CGPoint?
+  private var click: (Proposal, ReviewedWindow, NSRunningApplication, Date)?
   private var completed: [String] = []
   private var lastTask = ""
   private var generation = UUID()
@@ -110,6 +123,9 @@ private final class NoRedirect: NSObject, URLSessionTaskDelegate, @unchecked Sen
   func invalidate() {
     generation = UUID()
     pending = nil
+    click = nil
+    preview = nil
+    marker = nil
     review = ""
     busy = false
   }
@@ -175,6 +191,66 @@ private final class NoRedirect: NSObject, URLSessionTaskDelegate, @unchecked Sen
       }
     } catch { if generation == version { detail = error.localizedDescription } }
   }
+  func listWindows() async {
+    invalidate()
+    let version = generation
+    busy = true
+    defer { if generation == version { busy = false } }
+    do {
+      let available = try await ReviewedWindow.windows(for: pid, requestPermission: true)
+      guard version == generation else { return }
+      choices = available.map {
+        WindowChoice(
+          id: $0.windowID,
+          title: $0.title?.isEmpty == false ? $0.title! : "Window " + String($0.windowID))
+      }
+      windowID = choices.count == 1 ? choices[0].id : 0
+      detail =
+        choices.isEmpty ? "No visible window for this app." : "Choose a window to preview locally."
+    } catch { if version == generation { detail = error.localizedDescription } }
+  }
+  func capturePreview() async {
+    invalidate()
+    let version = generation
+    busy = true
+    defer { if generation == version { busy = false } }
+    do {
+      let frame = try await ReviewedWindow.capture(pid: pid, id: windowID)
+      if version == generation {
+        preview = frame
+        detail = "Local preview. Review it before sharing with your paired workspace."
+      }
+    } catch { if version == generation { detail = error.localizedDescription } }
+  }
+  func sharePreview() async {
+    guard let preview, let app = NSRunningApplication(processIdentifier: pid), !app.isTerminated
+    else { return }
+    let version = generation
+    busy = true
+    defer { if generation == version { busy = false } }
+    do {
+      let data = try await request(
+        "next",
+        [
+          "surface": "desktop", "task": task, "app": app.localizedName ?? "Mac app", "elements": [],
+          "reviewedWindowJpeg": preview.jpeg.base64EncodedString(),
+        ])
+      guard generation == version else { return }
+      let proposal = try JSONDecoder().decode(Proposal.self, from: data)
+      if proposal.action.kind == "done" {
+        self.preview = nil
+        detail = proposal.action.message ?? "Finished."
+        return
+      }
+      guard proposal.action.kind == "click", let x = proposal.action.x, let y = proposal.action.y,
+        (0..<1000).contains(x), (0..<1000).contains(y)
+      else { throw ControlError.unsupported }
+      marker = CGPoint(x: CGFloat(x) / 1000, y: CGFloat(y) / 1000)
+      click = (proposal, preview, app, Date().addingTimeInterval(90))
+      review = "Click the marked point in " + (app.localizedName ?? "the selected window") + "."
+      detail = ""
+    } catch { if version == generation { detail = error.localizedDescription } }
+  }
   func suggest() async {
     invalidate()
     let version = generation
@@ -220,6 +296,23 @@ private final class NoRedirect: NSObject, URLSessionTaskDelegate, @unchecked Sen
     } catch { if version == generation { detail = error.localizedDescription } }
   }
   func apply() async {
+    if let (proposal, frame, app, expiry) = click, let x = proposal.action.x,
+      let y = proposal.action.y
+    {
+      invalidate()
+      let version = generation
+      busy = true
+      defer { if generation == version { busy = false } }
+      do {
+        guard Date() < expiry else { throw WindowFailure.changed }
+        guard AXIsProcessTrusted() else { throw WindowFailure.input }
+        _ = try await request("apply", ["id": proposal.id])
+        try await frame.applyClick(
+          x: x, y: y, app: app, isCurrent: { self.generation == version && Date() < expiry })
+        detail = "Click applied. Preview the window again to continue."
+      } catch { if generation == version { detail = error.localizedDescription } }
+      return
+    }
     guard let (proposal, tree, app) = pending, let id = proposal.action.target else { return }
     invalidate()
     let version = generation
@@ -284,11 +377,44 @@ private struct Panel: View {
         Button("Request next step") { Task { await c.suggest() } }.disabled(
           c.busy || c.pid == 0 || c.key.isEmpty || c.task.isEmpty)
       }
+      Section("Window preview") {
+        Button("List windows") { Task { await c.listWindows() } }.disabled(c.busy || c.pid == 0)
+        if !c.choices.isEmpty {
+          Picker("Window", selection: $c.windowID) {
+            Text("Choose a window").tag(CGWindowID(0))
+            ForEach(c.choices) { w in Text(w.title).tag(w.id) }
+          }
+          Button("Preview locally") { Task { await c.capturePreview() } }.disabled(
+            c.busy || c.windowID == 0)
+        }
+        if let preview = c.preview {
+          Image(decorative: preview.pixels, scale: 1).resizable().aspectRatio(contentMode: .fit)
+            .overlay {
+              GeometryReader { g in
+                if let pt = c.marker {
+                  Circle().stroke(.white, lineWidth: 6).overlay(Circle().stroke(.red, lineWidth: 3))
+                    .frame(width: 18, height: 18).position(
+                      x: g.size.width * pt.x, y: g.size.height * pt.y)
+                }
+              }
+            }
+          Text(
+            "Share this image with the AI provider configured at " + c.address
+              + " to request one proposed click.")
+          HStack {
+            Button("Share preview and request click") { Task { await c.sharePreview() } }.disabled(
+              c.busy || c.task.isEmpty || c.key.isEmpty || c.marker != nil)
+            Button("Clear preview") { c.invalidate() }
+          }
+        }
+      }
       if !c.review.isEmpty {
         Section("Proposed action") {
           Text(c.review).textSelection(.enabled)
           HStack {
-            Button("Apply action") { Task { await c.apply() } }
+            Button(c.marker == nil ? "Apply action" : "Apply marked click") {
+              Task { await c.apply() }
+            }
             Button("Discard") { c.invalidate() }
           }
         }

@@ -242,7 +242,7 @@ export function startWorkspace(env = process.env) {
       const chunks = [];
       for await (const chunk of req) {
         size += chunk.length;
-        if (size > (device ? 96000 : 32000))
+        if (size > (device && path === "/api/computer/next" ? 1100000 : 32000))
           return reply(413, { error: "REQUEST_TOO_LARGE" });
         chunks.push(chunk);
       }
