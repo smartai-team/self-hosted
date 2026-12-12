@@ -65,6 +65,13 @@ async function runFactory(workspace, run, turn) {
   workspace.db
     .prepare("INSERT INTO factory_state VALUES (?,?)")
     .run(run.id, JSON.stringify({ factory, ticket, receipts: [] }));
+  // All steps in this workspace use the owner's one agent. Ingest and
+  // evaluation need the saved brief too, or they may report missing inputs
+  // that are already in the step instructions.
+  const plan = run.operation?.steps?.length
+    ? "\nSaved step instructions for context. Perform only the current step. Values supplied here are available inputs.\n" +
+      JSON.stringify(run.operation.steps.map(({name,agent,instructions})=>({name,agent,instructions})))
+    : "";
   const conversations = new Map();
   const outcome = await executeFactoryTick(factory, id, {
     getCurrentFactory: async () => load().factory,
@@ -101,6 +108,7 @@ async function runFactory(workspace, run, turn) {
       if (agent !== "main" || !session) throw Error("SESSION_UNAVAILABLE");
     },
     runAgent: async ({ agentId, sessionKey, prompt, signal }) => {
+      prompt += plan;
       const history = conversations.get(sessionKey) || [];
       const answer = await turn({
         agent: agentId,
@@ -216,7 +224,10 @@ export async function execute(
         { role: "user", content: r.prompt },
         { role: "assistant", content: r.result },
       ]);
-      return { text: await turn({ ...request, history }) };
+      const answer = await turn({ ...request, history });
+      // Render the actual tool evidence with the summary, even when an
+      // engine only repeats a reference or omits the step names.
+      return { text: [answer, ...sat.receipts.values()].join("\n\n") };
     }
     case "build": {
       const answer = await turn({
