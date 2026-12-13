@@ -64,17 +64,22 @@ Open the **Workflow** entry in **Recent runs** to review the draft. The example 
 | Feature | Try it |
 | --- | --- |
 | [Chat](docs/workspace.md#workspace-tools-in-chat) | Search a project brief, update a task, or ask what happened in a Factory run. |
-| [Build and Imagine](docs/workspace.md#choose-a-runtime) | Create a static HTML page with a preview or generate a PNG through your image provider. |
+| [Build](docs/workspace.md#choose-a-runtime) | Turn a launch brief into a static HTML page and preview it in Recent runs. |
+| [Imagine](docs/workspace.md#imagine) | In hosted Imagine, create images and videos from templates, reuse cast members and products across scenes, and connect steps in graph editors. The self-hosted alpha includes PNG generation only. |
+| [Workflow](#try-a-workflow) | Pass a launch brief from a planner to a writer, then hand the draft to an editor. |
 | [Factories](docs/workspace.md#work-and-automations) | Save a multi-step process with intake, evaluation, and owner review. |
-| [Skills and Pulses](docs/workspace.md#work-and-automations) | Reuse a `SKILL.md` or schedule a recurring check of open tasks and recent runs. |
+| [Skills](docs/workspace.md#work-and-automations) | Save your editorial checklist in `SKILL.md` and reuse it on each draft. |
+| [Pulses](docs/workspace.md#work-and-automations) | Check open tasks and recent runs for work that needs your attention. |
+| [Schedule](docs/workspace.md#work-and-automations) | Run a saved Pulse every 60 minutes and review the results in Recent runs. |
 | [Artifacts](docs/workspace.md#work-and-automations) | Keep a draft private, edit it, then publish a public link when it’s ready. |
-| [Connectors and SMS](docs/workspace.md#connectors-and-inbound-sms) | Read a report from an approved HTTPS endpoint or accept a brief from your SMS relay. |
+| [Connectors](docs/workspace.md#connectors-and-inbound-sms) | Read a report from an approved HTTPS endpoint. |
+| [SMS](docs/workspace.md#connectors-and-inbound-sms) | Send a brief to your workspace by text through your SMS relay. |
 | [Agent Computer](docs/workspace.md#agent-computer) | Pair a Mac, Chrome tab, or isolated Chromium desktop and review each proposed action. |
 
 ## Make it yours
 
 - **Give agents context.** Put their voice in `workspace/soul.md`, instructions in `workspace/agent.md`, and project files in `workspace/briefs/`. The shared folder is read-only for agents.
-- **Switch runtimes.** New chats, Builds, and Factories use your saved choice. Active runs keep their original runtime unless you [restart them](docs/workspace.md#choose-a-runtime). Imagine calls the image provider directly.
+- **Switch runtimes.** New chats, Builds, and Factories use your saved choice. Active runs keep their original runtime unless you [restart them](docs/workspace.md#choose-a-runtime).
 - **Develop locally.** See the [Node.js setup and tests](docs/workspace.md#development-and-qualification) and [runtime comparison guide](docs/workspace.md#reproduce-the-comparison).
 
 ## License and credits

@@ -24,7 +24,7 @@ Open **http://127.0.0.1:3780** and sign in as **owner** using the generated `SAT
 
 First launch asks you to choose **OpenClaw**, **Hermes Agent**, or **Smart AI Team Lightweight**. OpenClaw and Hermes have their own bundled gateway containers. Lightweight is a SAT harness that uses the OpenAI Responses API to read workspace context, call tools and continue the turn with their results. All three can use the same provider key.
 
-Change the workspace choice under **Settings**. New chats, Builds, and Factory runs use the saved choice. Active runs finish on their original runtime unless you select **Restart on…** for a particular run and confirm. Restart sends the original brief to the newly saved runtime. A Factory repeats from its first step. An outstanding provider request may still finish and bill your account. Both attempts appear in history. Imagine calls the image provider directly. Recent runs preserve replies, HTML previews, images, and Factory results in the workspace volume.
+Change the workspace choice under **Settings**. New chats, Builds, and Factory runs use the saved choice. Active runs finish on their original runtime unless you select **Restart on…** for a particular run and confirm. Restart sends the original brief to the newly saved runtime. A Factory repeats from its first step. An outstanding provider request may still finish and bill your account. Both attempts appear in history. Recent runs preserve replies, HTML previews, images, and Factory results in the workspace volume.
 
 ## Workspace tools in Chat
 
@@ -39,6 +39,12 @@ To start a SAT action from Chat, enable **Allow this chat** for that message. Fo
 Compose provisions one workspace for one trusted owner. Named volumes hold the workspace SQLite database and gateway state. `docker compose stop` stops all services. `docker compose up -d` starts them again. Back up all three volumes while stopped and protect the configuration secrets separately. Deleting the volumes deletes this installation’s data. An interrupted run is marked for attention after restart. Inspect its outcome before submitting a new request that could incur another charge.
 
 The workspace supports a single owner and chat history, static HTML Builds, PNG images, custom step-by-step Factories and the work and automation features below. The hosted product has additional workflows. Billing and Cloud administration stay in the private Cloud repository.
+
+## Imagine
+
+In the self-hosted alpha, enable actions in Chat and try “Start Imagine with a square illustration of an orchard.” Imagine calls your image provider directly. Open **Recent runs** to view the PNG.
+
+In hosted Imagine, you can start with a template, reuse cast members and products across scenes, and connect steps in graph editors to create images and videos.
 
 ## Work and automations
 
