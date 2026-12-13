@@ -23,7 +23,7 @@ struct MainTabView: View {
     /// Order is left-to-right in the tab bar; chat is the center tab.
     enum Tab: String, CaseIterable {
         #if targetEnvironment(macCatalyst)
-        case dashboard, chat, tasks, agents, factories, build, artifacts, automations, imagine
+        case dashboard, agents, chat, tasks, factories, build, imagine, artifacts, automations
         #else
         case dashboard, tasks, chat, agents, automations
         #endif
@@ -229,7 +229,7 @@ struct MainTabView: View {
         }
     }
 
-    @AppStorage("sat.mac.factories.position") private var factoryPosition = "agents"
+    @AppStorage("sat.mac.factories.position") private var factoryPosition = "tasks"
 
     private var sidebarTabs: [Tab] {
         var tabs = Tab.allCases.filter { $0 != .factories }

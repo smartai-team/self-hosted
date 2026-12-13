@@ -2,7 +2,7 @@ import SwiftUI
 
 struct SettingsView: View {
     #if targetEnvironment(macCatalyst)
-    @AppStorage("sat.mac.factories.position") private var factoryPosition = "agents"
+    @AppStorage("sat.mac.factories.position") private var factoryPosition = "tasks"
     #endif
     @State private var showOwnServer = false
     @Environment(AppSession.self) private var session

@@ -1,4 +1,7 @@
 import SwiftUI
+#if targetEnvironment(macCatalyst)
+import Charts
+#endif
 
 struct DashboardLaunchBriefView: View {
     @Environment(\.satTheme) private var theme
@@ -100,6 +103,11 @@ struct DashboardLaunchBriefView: View {
                     overview(p, now: clock.date)
                 }
             }
+            #if targetEnvironment(macCatalyst)
+            if !setupInProgress, let series = model.analytics?.series {
+                DailyTokenChart(series: series, range: model.dateRange)
+            }
+            #endif
             DisclosureGroup("Your team · \(theaterAgents.count)") {
                 agentPresenceSection(palette: p)
             }
@@ -751,3 +759,54 @@ private struct DashboardArtifactCard: View {
         }
     }
 }
+
+#if targetEnvironment(macCatalyst)
+private struct DailyTokenChart: View {
+    let series: [AnalyticsSeriesDay]
+    let range: DashboardDateRange
+    @State private var selected: Date?
+
+    private struct Point: Identifiable {
+        let id: Date
+        let count: Int
+    }
+
+    var body: some View {
+        var calendar: Calendar {
+            var utc = Calendar(identifier: .gregorian)
+            utc.timeZone = TimeZone(secondsFromGMT: 0)!
+            return utc
+        }
+        let end = calendar.startOfDay(for: Date())
+        let start = calendar.date(byAdding: .day, value: 1 - (Int(range.rawValue.dropLast()) ?? 7), to: end)!
+        let points = series.compactMap { row -> Point? in
+            guard let key = row.day, let count = row.tokens, count > 0,
+                  let date = ISO8601DateFormatter().date(from: key + "T00:00:00Z"),
+                  date >= start, date <= end else { return nil }
+            return Point(id: date, count: count)
+        }
+        if !points.isEmpty {
+            VStack(alignment: .leading, spacing: 10) {
+                HStack {
+                    Text("Tokens per day").font(.headline)
+                    Spacer()
+                    if let selected, let point = points.first(where: { calendar.isDate($0.id, inSameDayAs: selected) }) {
+                        Text(point.id, format: .dateTime.month().day())
+                        Text(point.count.formatted())
+                    } else {
+                        Text(points.map(\.count).reduce(0, +).formatted() + " reported · UTC")
+                    }
+                }
+                Chart(points) { point in
+                    BarMark(x: .value("Day", point.id, unit: .day), y: .value("Tokens", point.count))
+                        .cornerRadius(3)
+                }
+                .chartXScale(domain: start...end.addingTimeInterval(86400))
+                .chartXSelection(value: $selected)
+                .frame(height: 100)
+            }
+            .environment(\.timeZone, calendar.timeZone)
+        }
+    }
+}
+#endif

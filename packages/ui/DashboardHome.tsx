@@ -1,3 +1,4 @@
+import { DailyTokens } from "./DailyTokens"
 import { useEffect, useRef, useState } from "react"
 import { DISPLAY_COLUMNS } from "./lib/taskBoardDisplayColumns"
 
@@ -31,7 +32,7 @@ function Tickets({group,items,close}:{group:typeof groups[number];items:Entry[];
   </dialog>
 }
 
-export function DashboardHome({entries}:{entries:Entry[]}) {
+export function DashboardHome({entries,dailyTokens}:{entries:Entry[];dailyTokens:{day:string,tokens:number}[]}) {
   const [now,setNow]=useState(Date.now)
   const [selected,select]=useState<string>()
   const [active,choose]=useState<string>()
@@ -83,6 +84,7 @@ export function DashboardHome({entries}:{entries:Entry[]}) {
           {undated>0&&<small className="w-full">{undated} without a completion date excluded</small>}
         </section>
       </>}
+    <DailyTokens series={dailyTokens}/>
     {!!agents.length && <details><summary>Your team · {agents.length}</summary>{agents.map(t=><a className="sat-row" key={t.id} href="/agents">{t.name}</a>)}</details>}
     {!!tasks.length && <details><summary>Recent tasks</summary>{tasks.slice(0,10).map(t=><a className="sat-row" href={ticket(t)} key={t.id}>{t.name}</a>)}</details>}
     {!!artifacts.length && <details><summary>Artifacts · {artifacts.length}</summary>{artifacts.slice(0,5).map(t=><a className="sat-row" href="/artifacts" key={t.id}>{t.name}</a>)}</details>}
