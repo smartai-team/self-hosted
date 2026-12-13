@@ -44,6 +44,23 @@ Try “Update the heading in index.html and its style in site.css, verify both f
 - `sat_verify_project` tests the named revisions in the disposable sandbox. Check the exit code and diagnostics. A false `current` flag means a file changed during testing.
 - `sat_prepare_preview` selects the HTML and CSS revisions for a Build. If a selected revision changes before completion, the run needs attention.
 
+### Test a private form
+
+Ask Build for a waitlist or intake form. For an existing page, choose **Add private form**, review the template in **Page source** and **Save new version**. This local edit uses no model call. The authenticated workspace renders the form under the isolated preview. Add sample entries, reload, then edit or delete a record. No public submission endpoint is created. The generated page cannot read or write the records.
+
+Build recognizes one HTML comment like this example.
+
+```html
+<!-- SAT_FORM {"title":"Waitlist","fields":[
+  {"label":"Name","type":"text","required":true},
+  {"label":"Email","type":"email","required":true}
+]} -->
+```
+
+Use 1–8 unique field labels and the types `text`, `textarea`, `email`, `date` or `number`. The first valid schema on a branch fixes the fields and collection for later revisions, including revisions that omit the comment. Start a separate Build for different fields. Changing a record affects every version using the collection.
+
+SQLite keeps up to 500 active entries per collection with up to 500 characters per value. After deletion the service retains an ID and revision to prevent duplicate requests from restoring a record. Build keeps record values out of generation and revision requests and source downloads. Screen sharing can still expose visible records. Use sample data only. Keep credentials outside the project.
+
 ## Connect your own OAuth application
 
 Use an HTTPS reverse proxy with a fixed public hostname. Forward the exact Host header, protect the owner login and omit query strings, credentials and cookies from access logs. The authorization flow requires an ordinary browser on the configured public origin. Provider sign-in may be blocked in an embedded app browser.

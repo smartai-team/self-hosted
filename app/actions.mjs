@@ -1,3 +1,4 @@
+import { formInstructions } from "./build-records.mjs";
 import { workspaceFiles } from "./workspace-files.mjs";
 import { workspaceOperations, runOperation } from "./operations.mjs";
 import { createSatTools } from "./sat-tools.mjs";
@@ -274,7 +275,7 @@ export async function execute(
       if (sat?.projectPreview) {
         await turn({
           ...request,
-          instructions: "Build a responsive, accessible static page in saved project files. Use separate HTML and CSS. Include </head> and omit scripts, links to assets, navigation and submissions. Verify the files. Finish with sat_prepare_preview using the saved HTML and ordered CSS revisions. After it succeeds, respond briefly. Only the prepared page will be displayed.",
+          instructions: "Build a responsive, accessible static page in saved project files. Use separate HTML and CSS. Include </head> and omit scripts, links to assets, navigation and submissions. Verify the files. Finish with sat_prepare_preview using the saved HTML and ordered CSS revisions. After it succeeds, respond briefly. Only the prepared page will be displayed." + formInstructions,
         });
         signal.throwIfAborted();
         return { text: sat.projectPreview() };

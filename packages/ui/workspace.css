@@ -137,3 +137,15 @@ main #runs.gallery button{align-self:start}
 #memory-document button:not(#memory-write,#memory-accept){background:var(--atelier-bg-alt)}
 #memory-document button{white-space:normal;margin-bottom:8px}
 #memory-document label{margin-block:12px}
+.build-records{margin-block:24px}
+.build-records form{padding:0;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));column-gap:14px}
+.build-records form label{margin:6px 0}
+.build-records form button{justify-self:start}
+.build-records form :is(input,textarea){background:var(--atelier-surface);font:inherit}
+.build-records h3{display:inline-block;margin-right:12px}
+.build-records dl{display:grid;grid-template-columns:minmax(6rem,30%) minmax(0,1fr);gap:6px 16px;margin:14px 0 8px}
+.build-records dt{font-weight:600}
+.build-records dd{white-space:pre-wrap}
+.build-records [role=status]:empty{display:none}
+.build-records>div>div{padding:10px 0;border-top:1px solid var(--atelier-border)}
+@media(max-width:600px){.build-records form{display:block}}

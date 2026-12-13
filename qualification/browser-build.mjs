@@ -10,7 +10,7 @@ const { chromium } = await import(process.env.SAT_PLAYWRIGHT_MODULE || "playwrig
 const root = await mkdtemp(join(tmpdir(), "sat-build-"));
 const password = randomUUID();
 const send = globalThis.fetch;
-const source = `<html><head><style>h1 { color: red } body{background:url(https://invalid.example/asset)}</style>
+const source = `<html><head><!-- SAT_FORM {"title":"Request a quote","fields":[{"label":"Customer","type":"text","required":true},{"label":"Amount","type":"number","required":false}]} --><style>h1 { color: red } body{background:url(https://invalid.example/asset)}</style>
 <meta http-equiv="refresh" content="0;url=https://invalid.example/refresh"></head>
 <body><h1>First</h1><script>parent.document.title="changed"</script>
 <a href="https://invalid.example/click" target="_blank">Go</a><img src="https://invalid.example/image"></body></html>`;
@@ -62,6 +62,13 @@ try {
   assert.equal(await page.locator("iframe").getAttribute("sandbox"), "");
   assert.equal(await frame.locator("a").getAttribute("href"), null);
   assert.equal(await frame.locator("h1").evaluate(el => getComputedStyle(el).color), "rgb(255, 0, 0)");
+  const form = page.getByRole("region",{name:"Private form"});
+  await form.getByLabel("Customer").fill("Sample <b>record</b>");
+  await form.getByLabel("Amount").fill("42.50");
+  await form.getByText("Add record").click();
+  await form.getByText("Record saved.").waitFor();
+  await form.getByText("Sample <b>record</b>").waitFor();
+  assert.equal(await form.locator("b").count(),0);
   await page.getByText("Phone width").click();
   assert.equal((await page.locator("iframe").boundingBox()).width, 390);
   const original = new URL(page.url()).searchParams.get("run");
@@ -73,11 +80,16 @@ try {
   await page.getByText("Save new version").click();
   await frame.getByRole("heading", {name:"Second"}).waitFor();
   assert.equal(calls.length, 1);
+  await form.getByText("Edit",{exact:true}).click();
+  await form.getByLabel("Customer").fill("Updated private row");
+  await form.getByText("Save changes").click();
+  await form.getByText("Updated private row").waitFor();
   await page.fill("#build-changes","Change title");
   await page.getByText("Revise with AI").click();
   await frame.getByRole("heading", {name:"Third"}).waitFor();
   assert.equal(calls.length, 2);
   assert.equal(calls[1].tools, undefined);
+  assert.doesNotMatch(JSON.stringify(calls), /Updated private row|Sample <b>record/);
   assert.equal(JSON.parse(calls[1].messages[0].content).source, source.replace("First","Second"));
   await page.reload();
   await frame.getByRole("heading", {name:"Third"}).waitFor();
@@ -90,6 +102,10 @@ try {
   assert.equal(await page.inputValue("#build-changes"), "Keep this draft");
   await page.setViewportSize({width:375,height:720});
   assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth <= innerWidth));
+  await form.getByText("Updated private row").waitFor();
+  await form.getByText("Delete",{exact:true}).click();
+  await page.getByRole("button",{name:"Confirm",exact:true}).click();
+  await form.getByText("No records yet.").waitFor();
   await page.check("#allow-project");
   await page.fill("#prompt", "Build a project page");
   await page.click("#submit");
@@ -98,9 +114,16 @@ try {
   assert.equal(await frame.locator("h1").evaluate(el => getComputedStyle(el).color), "rgb(0, 0, 255)");
   await page.reload();
   await frame.getByRole("heading", {name:"Project"}).waitFor();
+  await page.getByText("Add private form",{exact:true}).click();
+  const draftSource = await page.inputValue("#build-source");
+  assert.match(draftSource, /SAT_FORM/);
+  assert.match(draftSource, /<h1>Project<\/h1>/);
+  await page.getByText("Save new version",{exact:true}).click();
+  await form.getByRole("heading",{name:"Waitlist"}).waitFor();
+  await form.getByText("No records yet.").waitFor();
   assert.equal(calls.length,5);
   assert.deepEqual(external,[]);
-  console.log("Passed Build preview isolation, source download, local edits, AI revision, version history, drafts, phone layout and multi-file project preview.");
+  console.log("Passed Build preview isolation, source download, local edits, AI revision, version history, drafts, phone layout, private records and multi-file project preview.");
 } finally {
   globalThis.fetch = send;
   await browser?.close();

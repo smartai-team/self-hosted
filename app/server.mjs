@@ -1,5 +1,6 @@
 import {workspaceFiles} from "./workspace-files.mjs";
 import {markdown} from "./memory-document.mjs";
+import { buildRecords, buildForm } from "./build-records.mjs";
 import {chatMemory} from "./chat-memory.mjs";
 import {oauthClients} from "./oauth.mjs";
 import {project} from "./project.mjs";
@@ -35,6 +36,7 @@ const staticFiles = new Map([
   ["/computer.js", ["computer.js", "text/javascript"]],
   ["/settings", ["workspace.html", "text/html"]],
   ["/memory.js", ["memory.js", "text/javascript"]],
+  ["/build-records.js", ["build-records.js", "text/javascript"]],
   ["/build.js", ["build.js", "text/javascript"]],
   ["/workspace.js", ["workspace.js", "text/javascript"]],
   ["/workspace.css", ["workspace.css", "text/css",true]],
@@ -53,6 +55,7 @@ export function startWorkspace(env = process.env) {
   const workspace = openWorkspace(env.SAT_DATA_DIR || "./workspace-data");
   const operations = workspaceOperations(workspace.db);
   const oauth=oauthClients(workspace.db,env);
+  const records = buildRecords(workspace);
   const files=project(workspace.db);
   const memory=chatMemory(workspace.db);
   const reviews = chatActions(workspace.db);
@@ -260,6 +263,17 @@ export function startWorkspace(env = process.env) {
           runs,
         });
       }
+      if (req.method === "GET" && path === "/api/build/records") {
+        const params = new URL(req.url, "http://localhost").searchParams;
+        try {
+          return reply(200, records.list(params.get("build") || "",
+            params.has("before") ? Number(params.get("before")) : undefined));
+        } catch (error) {
+          if (error.message === "FORM_UNAVAILABLE") return reply(404, { error: error.message });
+          if (error.message === "INVALID_CURSOR") return reply(400, { error: error.message });
+          throw error;
+        }
+      }
       const artifact = path.match(
         /^\/api\/runs\/([0-9a-f-]+)(?:\/(image|preview|source))?$/i,
       );
@@ -268,7 +282,7 @@ export function startWorkspace(env = process.env) {
         if (!run) return reply(404, { error: "RUN_NOT_FOUND" });
         if (!artifact[2] && run.feature === "build")
           return reply(200, {
-            ...run, versions: buildHistory(workspace, run),
+            ...run, versions: buildHistory(workspace, run), form: buildForm(workspace, run),
             originalBrief: run.operation?.buildRoot ? workspace.get(run.operation.buildRoot).prompt : undefined,
           });
         if (!artifact[2]) return reply(200, run.feature === "chat"
@@ -315,6 +329,7 @@ export function startWorkspace(env = process.env) {
           "/api/operations/schedule",
           "/api/operations/unschedule",
           "/api/build/source",
+          "/api/build/records",
           "/api/runs",
           "/api/runs/restart",
           "/api/computer/pair",
@@ -505,6 +520,15 @@ export function startWorkspace(env = process.env) {
       if(path==="/api/project/save"||path==="/api/project/delete"){
         try{return reply(200,files.change(body,"owner",path.endsWith("delete")))}
         catch(e){return reply(409,{error:["REVISION_CHANGED","PROJECT_FULL"].includes(e.message)?e.message:"INVALID_FILE"})}
+      }
+      if (path === "/api/build/records") {
+        try { return reply(200, records.save(body)); }
+        catch (error) {
+          if (error.message === "INVALID_RECORD") return reply(400, { error: error.message });
+          if (["FORM_UNAVAILABLE", "RECORD_CHANGED", "COLLECTION_FULL"].includes(error.message))
+            return reply(409, { error: error.message });
+          throw error;
+        }
       }
       if (path === "/api/build/source") {
         if (typeof body.id !== "string" || !uuid.test(body.id) ||

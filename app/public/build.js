@@ -1,3 +1,4 @@
+import { showRecords } from "./build-records.js";
 // Keep unsaved drafts attached to their version while comparing pages.
 const drafts = new Map();
 let narrow = false;
@@ -37,6 +38,7 @@ export function showBuild(box, run, state, api, navigate, report) {
   size.onclick = () => { narrow = !narrow; updateSize(); };
   toolbar.append(size);
   box.append(frame);
+  showRecords(box, run, api);
 
   const draft = drafts.get(run.id) || {};
   function editor(local) {
@@ -100,6 +102,33 @@ export function showBuild(box, run, state, api, navigate, report) {
   const download = node("a", "Download source (.html.txt)");
   download.href = "/api/runs/" + run.id + "/source";
   download.download = "build-v" + version + ".html.txt";
-  details.append(node("summary", "Page source"), download, editor(true));
+  const sourceEditor = editor(true);
+  details.append(node("summary", "Page source"), download, sourceEditor);
+  if (!run.form) {
+    const add = node("button", "Add private form");
+    add.type = "button";
+    add.onclick = () => {
+      const input = sourceEditor.querySelector("textarea");
+      const status = sourceEditor.querySelector("[role=status]");
+      details.open = true;
+      const template = `<!-- SAT_FORM {"title":"Waitlist","fields":[
+  {"label":"Name","type":"text","required":true},
+  {"label":"Email","type":"email","required":true}
+]} -->`;
+      if (!/<!--\s*SAT_FORM\b/.test(input.value)) {
+        if (input.value.length + template.length + 1 > input.maxLength) {
+          status.textContent = "The source is too long to add a private form.";
+          return;
+        }
+        input.value = template + "\n" + input.value;
+        input.dispatchEvent(new Event("input"));
+      }
+      input.focus();
+      const start = input.value.search(/<!--\s*SAT_FORM\b/);
+      input.setSelectionRange(start, start);
+      status.textContent = "Review the fields and save a new version to test this form privately. The saved field list stays fixed across revisions.";
+    };
+    toolbar.append(add);
+  }
   box.append(details);
 }

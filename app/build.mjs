@@ -1,8 +1,9 @@
+import { buildForm, formInstructions } from "./build-records.mjs";
 import { runBuildCopilotWorkspaceWrite } from "../dist/build/workspaceWrite.js";
 
 export const pageInstructions =
   "Build one responsive static HTML document. Include inline CSS and accessible markup. " +
-  "No scripts, external resources, navigation or form submissions. Return the complete HTML document only.";
+  "No scripts, external resources, navigation or form submissions. Return the complete HTML document only." + formInstructions;
 
 export async function buildPage(id, html) {
   if (typeof html !== "string" || !/<html[\s>]/i.test(html) || html.includes("\0") || !html.isWellFormed())
@@ -35,12 +36,14 @@ export function buildBase(workspace, id) {
 // The workspace is a single writer. Derive lineage server-side immediately
 // before admission, without yielding. Existing standalone runs are version 1.
 export function revision(workspace, base, localEdit) {
+  const formRoot = buildForm(workspace, base)?.collection;
   const buildRoot = base.operation?.buildRoot || base.id;
   const { last } = workspace.db.prepare(`
     SELECT max(json_extract(operation,'$.version')) AS last FROM runs
     WHERE feature='build' AND json_extract(operation,'$.buildRoot')=?
   `).get(buildRoot);
   return {
+    ...(formRoot ? { formRoot } : {}),
     buildRoot, buildBase: base.id, localEdit,
     baseVersion: base.operation?.version || 1, version: (last || 1) + 1,
   };
