@@ -1,6 +1,9 @@
 import SwiftUI
 
 struct SettingsView: View {
+    #if targetEnvironment(macCatalyst)
+    @AppStorage("sat.mac.factories.position") private var factoryPosition = "agents"
+    #endif
     @State private var showOwnServer = false
     @Environment(AppSession.self) private var session
     @Environment(\.satTheme) private var theme
@@ -116,6 +119,15 @@ struct SettingsView: View {
     @ViewBuilder
     private var appearanceSection: some View {
         let p = theme.palette
+        #if targetEnvironment(macCatalyst)
+        Picker("Factories in sidebar", selection: $factoryPosition) {
+            Text("Hidden").tag("hidden")
+            Text("First").tag("first")
+            ForEach(MainTabView.Tab.allCases.filter { $0 != .factories }, id: \.rawValue) { destination in
+                Text("After \(destination.title)").tag(destination.rawValue)
+            }
+        }
+        #endif
         SettingsSectionHeader(title: "Appearance")
         SettingsCard {
             VStack(alignment: .leading, spacing: 16) {

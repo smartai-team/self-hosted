@@ -77,6 +77,17 @@ struct TaskItem: Codable, Identifiable, Equatable, Hashable {
     var dueAt: String?
     var createdAt: String?
     var updatedAt: String?
+    var history: [StatusEvent]?
+
+    struct StatusEvent: Codable, Hashable {
+        var createdAt: String
+        var changes: [Change]
+        struct Change: Codable, Hashable {
+            var field: String
+            var to: [String]
+        }
+    }
+
 }
 
 struct ProjectItem: Codable, Identifiable, Equatable, Hashable {

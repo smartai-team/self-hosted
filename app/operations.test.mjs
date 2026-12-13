@@ -358,3 +358,22 @@ test("schedule admission is durable, remembers the selected engine and coalesces
     await rm(dir, { recursive: true, force: true });
   }
 });
+
+test("task completion is server dated and reopening preserves the deadline", async (t) => {
+  const { DatabaseSync } = await import("node:sqlite");
+  const db = new DatabaseSync(":memory:");
+  t.after(() => db.close());
+  const work = workspaceOperations(db);
+  const id = randomUUID();
+  const task = {kind: "task", name: "Report", body: "", status: "done"};
+  const dueAt = "2026-12-01T00:00:00.000Z";
+  assert.throws(() => work.save(id, 0, {...task, dueAt: "invalid"}));
+  assert.throws(() => work.save(id, 0, {...task, completedAt: dueAt}));
+  const completed = work.save(id, 0, {...task, dueAt});
+  assert.ok(Number.isFinite(Date.parse(completed.completedAt)));
+  assert.equal(work.save(id, 1, task).completedAt, completed.completedAt);
+  const reopened = work.save(id, 2, {...task, status: "doing"});
+  assert.equal(reopened.completedAt, undefined);
+  assert.equal(reopened.dueAt, dueAt);
+  assert.equal(work.save(id, 3, {...task, dueAt: null}).dueAt, null);
+});

@@ -1,0 +1,90 @@
+import { useEffect, useRef, useState } from "react"
+import { DISPLAY_COLUMNS } from "./lib/taskBoardDisplayColumns"
+
+export type Entry = { id:string; name:string; kind:string; status:string; dueAt?:string; completedAt?:string }
+const groups = [
+  {label:"Queued", color:"primary", statuses:["open"]},
+  {label:"In progress", color:"success", statuses:["doing"]},
+  {label:"Awaiting review", color:"warning", statuses:["review","needs_approval"]},
+  {label:"Blocked", color:"danger", statuses:["blocked"]}
+]
+const ticket = (task:Entry) => "/tasks?task="+encodeURIComponent(task.id)
+const week = 7*86400000
+const due = (entry:Entry) => entry.dueAt ? Date.parse(entry.dueAt) : Infinity
+
+function Tickets({group,items,close}:{group:typeof groups[number];items:Entry[];close:()=>void}) {
+  const dialog=useRef<HTMLDialogElement>(null)
+  useEffect(()=>{
+    const el=dialog.current!
+    el.showModal()
+    return ()=>el.close()
+  },[])
+  return <dialog ref={dialog} aria-label={group.label} onClose={close} className="max-h-[80dvh] overflow-y-auto">
+    <div className="flex items-center justify-between"><strong>{group.label} · {items.length}</strong><button onClick={()=>dialog.current?.close()}>Close</button></div>
+    {group.statuses.map(status=>{
+      const list=items.filter(t=>t.status===status)
+      return list.length>0 && <div key={status}>
+        {group.statuses.length>1 && <h3>{DISPLAY_COLUMNS.find(c=>c.displayKey===status)?.label}</h3>}
+        {list.map(t=><a className="sat-row" key={t.id} href={ticket(t)}>{t.name}</a>)}
+      </div>
+    })}
+  </dialog>
+}
+
+export function DashboardHome({entries}:{entries:Entry[]}) {
+  const [now,setNow]=useState(Date.now)
+  const [selected,select]=useState<string>()
+  const [active,choose]=useState<string>()
+  useEffect(()=>{const timer=setInterval(()=>setNow(Date.now()),60000);return ()=>clearInterval(timer)},[])
+  const tasks=entries.filter(t=>t.kind==="task")
+  const agents=entries.filter(t=>t.kind==="delegation")
+  const artifacts=entries.filter(t=>t.kind==="artifact")
+  const open=tasks.filter(t=>t.status!=="done")
+  const completed=tasks.filter(t=>t.status==="done")
+  const ages=completed.map(t=>now-Date.parse(t.completedAt??""))
+  const undated=ages.filter(a=>!Number.isFinite(a)||a<0).length
+  const attention=open.filter(t=>["blocked","needs_approval"].includes(t.status)||due(t)<now).sort((a,b)=>due(a)-due(b))
+  const index=Math.max(0,attention.findIndex(t=>t.id===active))
+  const task=attention[index]
+  const columns=groups.map(g=>({...g,items:open.filter(t=>g.statuses.includes(t.status))})).filter(g=>g.items.length)
+  const current=columns.find(g=>g.label===selected)
+  return <div className="sat-home">
+    {task && <section className="sat-decision">
+      <div className="flex items-center justify-between gap-2"><strong>Needs your attention</strong>
+        {attention.length>1 && <div className="flex items-center gap-2 text-sm">
+          <button aria-label="Previous task" onClick={()=>choose(attention[(index+attention.length-1)%attention.length].id)}>‹</button>
+          {index+1} of {attention.length}
+          <button aria-label="Next task" onClick={()=>choose(attention[(index+1)%attention.length].id)}>›</button>
+        </div>}
+      </div>
+      <div aria-live="polite">
+        <p>{[task.status==="blocked"&&"Blocked",task.status==="needs_approval"&&"Approval",due(task)<now&&"Overdue"].filter(Boolean).join(" · ")}</p>
+        <h3>{task.name}</h3>
+        {task.dueAt && <small>Due {new Date(task.dueAt).toLocaleString()}</small>}
+        <a className="sat-open" href={ticket(task)}>Open task →</a>
+      </div>
+    </section>}
+    {!tasks.length ? <section className="sat-decision"><h3>Give your team a first task</h3><a className="sat-open" href="/tasks?new=1">Create a task</a></section> :
+      <>
+        <section aria-label="Current workload">
+          <div className="flex items-center gap-3"><b>{open.length}</b> Open tasks <a className="ml-auto text-sm" href="/tasks">View tasks</a></div>
+          <div className="flex gap-0.5">{columns.map(g=><button className="py-3 min-w-1" key={g.label} aria-label={"Show "+g.label+" tasks"} aria-haspopup="dialog" style={{flex:g.items.length}} onClick={()=>select(g.label)}>
+            <span className="block h-2" style={{backgroundColor:"var(--atelier-"+g.color+")"}}/>
+          </button>)}</div>
+          <div className="flex flex-wrap gap-x-5 gap-y-2 text-sm">{columns.map(g=>
+            <button key={g.label} aria-haspopup="dialog" className="flex items-center gap-2 py-1" onClick={()=>select(g.label)}>
+              <span className="w-2 h-2 rounded-full" style={{backgroundColor:"var(--atelier-"+g.color+")"}}/>{g.label} <strong>{g.items.length}</strong>
+            </button>)}</div>
+          {current && <Tickets group={current} items={current.items} close={()=>select(undefined)}/>}
+        </section>
+        <section className="sat-week">
+          <b>{ages.filter(a=>a>=0&&a<week).length}</b><div>Completed tasks<small>Last 7 days</small></div>
+          <div className="ml-auto text-right"><strong>{ages.filter(a=>a>=week&&a<2*week).length}</strong><small>Last week</small></div>
+          {undated>0&&<small className="w-full">{undated} without a completion date excluded</small>}
+        </section>
+      </>}
+    {!!agents.length && <details><summary>Your team · {agents.length}</summary>{agents.map(t=><a className="sat-row" key={t.id} href="/agents">{t.name}</a>)}</details>}
+    {!!tasks.length && <details><summary>Recent tasks</summary>{tasks.slice(0,10).map(t=><a className="sat-row" href={ticket(t)} key={t.id}>{t.name}</a>)}</details>}
+    {!!artifacts.length && <details><summary>Artifacts · {artifacts.length}</summary>{artifacts.slice(0,5).map(t=><a className="sat-row" href="/artifacts" key={t.id}>{t.name}</a>)}</details>}
+  </div>
+}

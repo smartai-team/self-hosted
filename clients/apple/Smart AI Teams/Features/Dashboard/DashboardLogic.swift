@@ -113,18 +113,30 @@ enum DashboardLogic {
     ) -> [DashboardTheaterAgent] {
         let enabled = liveAgents.filter { !($0.disabled == true) }
         if !enabled.isEmpty {
-            return enabled.prefix(8).enumerated().map { index, agent in
+            return enabled.enumerated().map { index, agent in
                 let active = workstream?.isRunning == true && (agent.id == activeAgentId || index == 0)
                 return DashboardTheaterAgent(id: agent.id, role: agent.displayName, active: active)
             }
         }
-        return ["main", "researcher", "operator"].map { agentId in
-            DashboardTheaterAgent(
-                id: agentId,
-                role: agentDisplayName(for: agentId, in: liveAgents),
-                active: activeAgentId == agentId
-            )
+        return []
+    }
+
+    static func weeklyCompletions(_ tasks: [TaskItem], now: Date = Date()) -> (current: Int, previous: Int, estimated: Int, missing: Int) {
+        var counts = (current: 0, previous: 0, estimated: 0, missing: 0)
+        for task in tasks where task.status == "done" {
+            let event = task.history?.last { event in
+                event.changes.contains { $0.field == "status" && $0.to.contains("done") }
+            }
+            guard let date = parseISO(event?.createdAt ?? task.updatedAt), date <= now else {
+                counts.missing += 1
+                continue
+            }
+            let age = now.timeIntervalSince(date)
+            guard age < 14 * 86400 else { continue }
+            if event == nil { counts.estimated += 1 }
+            if age < 7 * 86400 { counts.current += 1 } else { counts.previous += 1 }
         }
+        return counts
     }
 
     static func topAgents(
