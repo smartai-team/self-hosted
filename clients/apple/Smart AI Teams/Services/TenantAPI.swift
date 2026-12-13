@@ -1756,3 +1756,17 @@ private struct AnyEncodable: Encodable {
         try encodeValue(encoder)
     }
 }
+
+struct SATDailyReport: Decodable {
+    let series: [AnalyticsSeriesDay]
+    let timezone: String
+    let end: String
+}
+
+extension TenantAPI {
+    func dashboardUsage(days: String) async throws -> SATDailyReport? {
+        struct Response: Decodable { let ok: Bool; let dailyTokens: SATDailyReport? }
+        let response: Response = try await client.request("/api/workspace/bootstrap?tokenDays=\(days)")
+        return response.ok ? response.dailyTokens : nil
+    }
+}

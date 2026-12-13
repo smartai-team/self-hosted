@@ -159,3 +159,10 @@ main #runs.gallery button{align-self:start}
 .sat-home .sat-open{display:inline-block;background:var(--atelier-text);color:var(--atelier-bg);border-radius:12px;margin-top:14px;padding:11px 16px}
 .sat-home .sat-week{display:flex;align-items:center;gap:12px;flex-wrap:wrap}
 .sat-home .sat-week b{font-size:32px}
+
+#run-form[hidden],#creation-title[hidden],#imagine-tabs[hidden]{display:none}
+#imagine-tabs{display:flex;justify-content:center;gap:8px;margin:1rem auto}
+#imagine-tabs [aria-pressed=true]{background:var(--atelier-primary);color:white}
+main #runs.gallery{grid-template-columns:repeat(4,minmax(0,1fr))}
+main #runs.gallery button{overflow-wrap:anywhere;border:0}
+@media(max-width:640px){main #runs.gallery{grid-template-columns:repeat(2,minmax(0,1fr))}}
