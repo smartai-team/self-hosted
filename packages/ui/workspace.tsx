@@ -1,3 +1,4 @@
+import { DashboardHome, type Entry } from "./DashboardHome"
 import { useEffect, useState } from "react"
 import { createRoot } from "react-dom/client"
 import { UiButton, PillDropdownSelect } from "./components/ui"
@@ -34,7 +35,17 @@ function Pulse(){return <Glyph d="M2 12H7L10 4L14 20L17 12H22"/>}
 function Plug(){return <Glyph d="M8 3V8M16 3V8M5 8H19V11A7 7 0 0 1 5 11ZM12 18V22"/>}
 function Screen(){return <Glyph d="M3 4H21V17H3ZM12 17V21M7 21H17"/>}
 function Gear(){return <Glyph d="M2 7H9M15 7H22M2 17H5M11 17H22M9 7A3 3 0 1 0 15 7A3 3 0 1 0 9 7M5 17A3 3 0 1 0 11 17A3 3 0 1 0 5 17"/>}
+const factoryKey="sat.factories.sidebar"
 function Navigation(){
+ const [factory,setFactory]=useState(localStorage.getItem(factoryKey)??"agents")
+ useEffect(()=>{
+   const sync=()=>setFactory(localStorage.getItem(factoryKey)??"agents")
+   window.addEventListener("sat:navigation",sync)
+   return ()=>window.removeEventListener("sat:navigation",sync)
+ },[])
+ const ordered=pages.filter(([,key])=>String(key)!=="factories")
+ const item=pages.find(([,key])=>key==="factories")!
+ if(factory!=="hidden")ordered.splice(ordered.findIndex(([,key])=>key===factory)+1,0,item)
  const [expanded,setExpanded]=useState(localStorage.getItem(sidebarKey)!=="0")
  const [open,setOpen]=useState(false)
  const [night,setNight]=useState(dark)
@@ -54,7 +65,7 @@ function Navigation(){
  <div className="sat-brand"><img src="/logo.png" alt="" width="36" height="36"/><strong>Smart AI Teams</strong>
  <button aria-label={expanded?"Collapse sidebar":"Expand sidebar"} onClick={()=>{if(matchMedia("(max-width:767px)").matches)setOpen(false);else setExpanded(!expanded)}}>
  <Glyph d="M3 4H21V20H3ZM9 4V20"/></button></div>
- <nav aria-label="Workspace">{pages.map(([label,key,Icon],idx)=>{
+ <nav aria-label="Workspace">{ordered.map(([label,key,Icon],idx)=>{
  const current=active==="/"+key||(key==="factories"&&path==="/factory")
  return <div key={key}>{(idx===9||idx===15)&&<hr/>}<a href={"/"+key} title={label} aria-current={current?"page":undefined} aria-label={label} className={navClass(current,key)}>
  <Icon/><span>{label}</span></a></div>})}</nav>
@@ -67,9 +78,17 @@ function Appearance(){
  return <section><h2>Appearance</h2><div className="sat-options">
  <PillDropdownSelect placement="auto" keyboardNavigation aria-label="Color preset" value={palette} onChange={v=>choose(setGlobalDesignSystem({colorPresetId:v as typeof design.colorPresetId}).colorPresetId)} options={COLOR_PRESET_OPTIONS.map(({id,label})=>({value:id,label}))}/>
  <PillDropdownSelect placement="auto" keyboardNavigation aria-label="Typography" value={font} onChange={v=>type(setGlobalDesignSystem({fontPresetId:v as typeof design.fontPresetId}).fontPresetId)} options={FONT_PRESET_OPTIONS.map(({id,label})=>({value:id,label}))}/>
- </div></section>
+ </div>
+ <label>Factories in sidebar
+   <select defaultValue={localStorage.getItem(factoryKey)??"agents"} onChange={e=>{
+     localStorage.setItem(factoryKey,e.target.value);window.dispatchEvent(new Event("sat:navigation"))
+   }}>
+     <option value="hidden">Hidden</option><option value="first">First</option>
+     {pages.filter(([,key])=>key!=="factories").map(([label,key])=><option key={key} value={key}>After {label}</option>)}
+   </select>
+ </label></section>
 }
-type Data={runs:{id:string,prompt:string,status:string,feature:string}[],entries:{id:string,name:string,kind:string,status:string}[],schedules:unknown[],runtime:string}
+type Data={runs:{id:string,prompt:string,status:string,feature:string}[],entries:Entry[],schedules:unknown[],runtime:string}
 function Dashboard(){
  const [data,set]=useState<Data>()
  const [failed,fail]=useState(false)
@@ -78,13 +97,10 @@ function Dashboard(){
  })).then(([workspace,operations])=>set({...workspace,...operations})).catch(()=>fail(true))},[])
  if(failed)return <p role="alert">Unable to load the workspace. Reload to try again.</p>
  if(!data||!data.runtime)return null
- const tasks=data.entries.filter(e=>e.kind==="task"&&e.status!=="done")
- return <><h1>Dashboard</h1>
- <div className="sat-options">{[["Chat","chat",Nav.ChatNavIcon],["Build","build",Nav.BuildNavIcon],["Imagine","imagine",Nav.ImagineNavIcon],["Factories","factories",Nav.FactoryNavIcon]].map(([name,href,Icon])=>
- <a className="shortcut" key={String(href)} href={"/"+href}><Icon/>{String(name)}</a>)}</div>
- <div className="sat-grid"><section><h2>Open tasks</h2>{tasks.length?tasks.map(t=><a className="sat-row" href="/tasks" key={t.id}>{t.name}</a>):<p>Your task list is clear.</p>}<a href="/tasks">Manage tasks →</a></section>
- <section><h2>Automations</h2><p>{data.schedules.length} active schedules</p><a href="/automations">Manage schedules →</a></section></div>
- <section><h2>Recent runs</h2>{!data.runs.length&&<a href="/chat">Start your first chat →</a>}{data.runs.slice(0,8).map(r=><a key={r.id} className="sat-row" href={"/?run="+encodeURIComponent(r.id)}>{r.prompt}<small>{r.feature} · {r.status}</small></a>)}</section></>
+ return <><h1>Dashboard</h1><DashboardHome entries={data.entries}/>
+ <details className="mt-6"><summary className="cursor-pointer font-semibold">Automations and recent runs</summary>
+ <a className="sat-row" href="/automations">{data.schedules.length} active schedules</a>
+ {data.runs.slice(0,8).map(r=><a key={r.id} className="sat-row" href={"/?run="+encodeURIComponent(r.id)}>{r.prompt}<small>{r.feature} · {r.status}</small></a>)}</details></>
 }
 function mount(id:string,content:React.ReactNode){const element=document.getElementById(id);if(element)createRoot(element).render(content)}
 mount("navigation",<Navigation/>)
@@ -93,7 +109,7 @@ if(path==="/dashboard") mount("overview",<Dashboard/>)
 mount("run-button",<UiButton variant="primary" id="submit" type="submit">Run</UiButton>)
 
 import {DISPLAY_COLUMNS,taskColumnAccentClassName} from "./lib/taskBoardDisplayColumns"
-type Task={id:string,revision:number,kind:"task",name:string,body:string,status:string}
+type Task={id:string,revision:number,kind:"task",name:string,body:string,status:string,completedAt?:string}
 function localStatus(key:string){return key==="to_do"?"open":key==="in_progress"?"doing":key}
 function Tasks(){
  const [items,setItems]=useState<Task[]>([])
@@ -108,7 +124,16 @@ function Tasks(){
   fetch("/api/operations",{signal:ctrl.signal}).then(async res=>{
     if(!res.ok)throw Error()
     const data=await res.json()
-    if(!ctrl.signal.aborted)setItems(data.entries.filter((e:Task)=>e.kind==="task"))
+    if(!ctrl.signal.aborted){
+      const rows=data.entries.filter((e:Task)=>e.kind==="task")
+      setItems(rows)
+      const params=new URLSearchParams(location.search)
+      const target=rows.find((t:Task)=>t.id===params.get("task"))
+      if(target||params.get("new")==="1"){
+        history.replaceState(null,"","/tasks")
+        edit(target??{})
+      }
+    }
   }).catch(()=>{if(!ctrl.signal.aborted)setError("Couldn't load tasks. Reload the workspace.")})
   return ()=>{ctrl.abort();window.removeEventListener("sat:refresh-tasks",changed)}
  },[epoch])
@@ -118,7 +143,7 @@ function Tasks(){
   if(!status&&!await ask("Delete "+task.name+"?"))return
   setBusy(true);setError("")
   try{
-   const {id,revision,...value}=task
+   const {id,revision,completedAt,...value}=task
    const res=await fetch("/api/operations/"+(status?"save":"delete"),{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({id,revision,value:status?{...value,status}:undefined})})
    if(!res.ok)throw Error()
   }catch{setError("Could not confirm the change. Check the current task before retrying.")}

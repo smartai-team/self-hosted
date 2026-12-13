@@ -10,6 +10,7 @@ const step = z.strictObject({ name, agent: slug, instructions: instruction });
 export const operationSchema = z.discriminatedUnion("kind", [
   z.strictObject({
     kind: z.literal("task"),
+    dueAt: z.string().datetime().nullable().optional(),
     name,
     body: z.string().max(6000),
     status: z.enum(["open", "doing", "blocked", "review", "needs_approval", "done"]),
@@ -58,6 +59,12 @@ export function workspaceOperations(db) {
     const value = operationSchema.parse(input);
     const old = get(id);
     if (old && old.kind !== value.kind) throw Error("KIND_CHANGED");
+    if (value.kind === "task") {
+      if (value.dueAt === undefined && old?.dueAt) value.dueAt = old.dueAt;
+      if (value.status === "done") {
+        value.completedAt = old?.status === "done" ? old.completedAt : new Date().toISOString();
+      }
+    }
     const encoded = JSON.stringify(value);
     const changed =
       revision === 0

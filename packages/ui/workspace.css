@@ -149,3 +149,13 @@ main #runs.gallery button{align-self:start}
 .build-records [role=status]:empty{display:none}
 .build-records>div>div{padding:10px 0;border-top:1px solid var(--atelier-border)}
 @media(max-width:600px){.build-records form{display:block}}
+
+.sat-home{display:grid;gap:24px;font-family:system-ui,sans-serif}
+.sat-home b{font-size:clamp(32px,5vw,48px);line-height:1;font-variant-numeric:tabular-nums}
+.sat-home summary{cursor:pointer;font-weight:600}
+.sat-home .sat-decision,.sat-home .sat-week{padding:18px;border-radius:18px;background:var(--atelier-surface-muted)}
+.sat-home .sat-decision{background:linear-gradient(120deg,color-mix(in srgb,var(--atelier-danger) 12%,var(--atelier-surface)),var(--atelier-surface-muted))}
+.sat-home .sat-decision h3{font:700 1.35rem system-ui}
+.sat-home .sat-open{display:inline-block;background:var(--atelier-text);color:var(--atelier-bg);border-radius:12px;margin-top:14px;padding:11px 16px}
+.sat-home .sat-week{display:flex;align-items:center;gap:12px;flex-wrap:wrap}
+.sat-home .sat-week b{font-size:32px}

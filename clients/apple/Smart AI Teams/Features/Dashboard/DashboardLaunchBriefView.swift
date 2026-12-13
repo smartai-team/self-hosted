@@ -36,34 +36,42 @@ struct DashboardLaunchBriefView: View {
 
     private var theaterAgents: [DashboardTheaterAgent] {
         DashboardLogic.theaterAgents(
-            liveAgents: model.topAgents.isEmpty ? model.agents : model.topAgents,
+            liveAgents: model.agents,
             workstream: workstream,
             activeAgentId: activeAgentId
         )
     }
 
-    private var heroTitle: String {
-        if workstreamIsLive {
-            return "Watch your AI team build the first mission"
+    @Environment(AppSession.self) private var session
+    @State private var selected: Bucket?
+    @State private var attentionID: String?
+    @State private var creating = false
+    @State private var pendingTask: String?
+
+    private enum Bucket: String, CaseIterable, Identifiable {
+        case queued = "Queued", working = "In progress", review = "Awaiting review", blocked = "Blocked"
+        var id: String { rawValue }
+        var columns: [SATDisplayColumn] {
+            switch self {
+            case .queued: [.to_do]
+            case .working: [.in_progress]
+            case .review: [.review, .needs_approval]
+            case .blocked: [.blocked]
+            }
         }
-        return DashboardLogic.greeting(workspaceName: workspaceName)
+        func tint(_ p: SATThemePalette) -> Color {
+            switch self {
+            case .queued: p.primary
+            case .working: p.success
+            case .review: .orange
+            case .blocked: p.danger
+            }
+        }
     }
 
-    private var heroSubtitle: String {
-        if workstreamIsLive {
-            return activeStep?.detail ?? "Tasks are being created, context is being researched, and a first artifact is being assembled in realtime."
-        }
-        let publicCount = model.commandCenter?.publicPresence?.publicArtifacts ?? 0
-        let hostedApps = model.commandCenter?.publicPresence?.liveApps ?? 0
-        return DashboardLogic.buildPulseSubtitle(
-            tasks: model.tasks,
-            openCount: model.openCount,
-            activeCount: model.activeCount,
-            approvalCount: model.approvalCount,
-            analytics: model.analytics,
-            publicArtifactCount: publicCount,
-            hostedAppCount: hostedApps
-        )
+    private var open: [TaskItem] { model.tasks.filter { $0.status != "done" && $0.status != "cancelled" } }
+    private func due(_ task: TaskItem) -> Date {
+        task.dueAt.flatMap { SATDateFormat.parseISO($0) } ?? .distantFuture
     }
 
     private var recentOpen: [TaskItem] { DashboardLogic.recentOpenTasks(model.tasks) }
@@ -72,162 +80,157 @@ struct DashboardLaunchBriefView: View {
     var body: some View {
         let p = theme.palette
         VStack(alignment: .leading, spacing: 24) {
-            heroSection(palette: p)
-            metricsRow(palette: p)
-            agentPresenceSection(palette: p)
-            tasksGrid(palette: p)
-            artifactsSection(palette: p)
-        }
-        .padding(18)
-        .background {
-            RoundedRectangle(cornerRadius: SATRadius.card + 4, style: .continuous)
-                .fill(p.surface.opacity(0.98))
-                .shadow(color: p.shadowSoft, radius: 22, y: 10)
-        }
-        .overlay {
-            RoundedRectangle(cornerRadius: SATRadius.card + 4, style: .continuous)
-                .stroke(
-                    LinearGradient(
-                        colors: [
-                            p.primary.opacity(workstreamIsLive ? 0.55 : 0.22),
-                            p.primaryStrong.opacity(0.08),
-                            p.success.opacity(workstreamIsLive ? 0.35 : 0.12),
-                        ],
-                        startPoint: .topLeading,
-                        endPoint: .bottomTrailing
-                    ),
-                    lineWidth: 1
-                )
-        }
-        .satStaggeredAppear(index: 0)
-    }
-
-    @ViewBuilder
-    private func heroSection(palette p: SATThemePalette) -> some View {
-        VStack(alignment: .leading, spacing: 14) {
-            Text(heroTitle)
-                .font(.satTitle)
-                .foregroundStyle(p.text)
-                .fixedSize(horizontal: false, vertical: true)
-
-            Text(heroSubtitle)
-                .font(.satBody)
-                .foregroundStyle(p.textMuted)
-                .fixedSize(horizontal: false, vertical: true)
-
-            if setupInProgress {
+            if let error = workstream?.error, !error.isEmpty {
+                Text("Setup needs attention").font(.headline)
+                Text(error).foregroundStyle(p.textMuted)
+            } else if setupInProgress {
+                Text(activeStep?.title ?? "Setting up your team").font(.headline)
                 SATLaunchProgressBar(progress: workstreamProgress, isLive: workstreamIsLive, palette: p)
-                    .padding(.top, 4)
+            } else if model.loadingTasks || model.loadingWorkstream {
+                ProgressView()
+            } else if model.tasks.isEmpty {
+                if let error = model.error {
+                    Text(error).foregroundStyle(p.textMuted)
+                } else {
+                    Text("Give your team a first task").font(.title2.bold())
+                    SATButton(title: "Create a task", systemImage: "plus") { creating = true }
+                }
+            } else {
+                TimelineView(.periodic(from: .now, by: 60)) { clock in
+                    overview(p, now: clock.date)
+                }
             }
-
-            if !workstreamIsLive {
-                VStack(spacing: 10) {
-                    SATButton(title: "Chat with main agent", systemImage: "bubble.left.and.bubble.right.fill", action: onChatMain)
-                    if let landingPageURL {
-                        SATButton(title: "Open landing page", systemImage: "safari", kind: .secondary) {
-                            onOpenLanding(landingPageURL)
+            DisclosureGroup("Your team · \(theaterAgents.count)") {
+                agentPresenceSection(palette: p)
+            }
+            if !model.tasks.isEmpty || setupInProgress {
+                DisclosureGroup(setupInProgress ? "Setup details" : "Recent tasks") {
+                    tasksGrid(palette: p)
+                }
+            }
+            if !model.dashboardArtifacts.isEmpty { artifactsSection(palette: p) }
+        }
+        .foregroundStyle(p.text)
+        .padding(18)
+        .sheet(isPresented: $creating) {
+            TaskFormSheet(mode: .create(), agents: model.agents) { _ in
+                Task { await model.refresh(session: session) }
+            }
+        }
+        .sheet(item: $selected, onDismiss: {
+            if let id = pendingTask { pendingTask = nil; onOpenTask(id) }
+        }) { bucket in
+            NavigationStack {
+                List {
+                    ForEach(bucket.columns) { column in
+                        let tasks = open.filter { SATDisplayColumn.column(forStatus: $0.status) == column }
+                            .sorted { ($0.priority ?? "p2", due($0)) < ($1.priority ?? "p2", due($1)) }
+                        if !tasks.isEmpty {
+                            Section(column.label) {
+                                ForEach(tasks) { task in
+                                    DashboardTaskRow(task: task, isDone: false) {
+                                        pendingTask = task.id
+                                        selected = nil
+                                    }
+                                }
+                            }
                         }
-                    } else {
-                        SATButton(title: "Browse shipped work", systemImage: "square.stack.3d.up.fill", kind: .secondary, action: onBrowseArtifacts)
                     }
                 }
-                .padding(.top, 4)
+                .navigationTitle(bucket.rawValue)
+                .toolbar { Button("Close") { selected = nil } }
             }
         }
     }
 
     @ViewBuilder
-    private func metricsRow(palette p: SATThemePalette) -> some View {
-        HStack(spacing: 12) {
-            metricTile(
-                label: "Active tasks",
-                value: model.loadingTasks ? "—" : "\(model.openCount)",
-                footnote: "Manage the queue",
-                tint: p.success,
-                loading: model.loadingTasks,
-                action: onOpenTasks
-            )
-            metricTile(
-                label: "Team online",
-                value: model.loadingAgents ? "—" : "\(model.activeCount)",
-                footnote: "Review agents",
-                tint: p.primaryStrong,
-                loading: model.loadingAgents,
-                action: onOpenAgents
-            )
+    private func overview(_ p: SATThemePalette, now: Date) -> some View {
+        let tasks = open
+        let urgent = tasks.filter { $0.status == "blocked" || $0.status == "needs_approval" || due($0) < now }
+            .sorted { due($0) < due($1) }
+        let weekly = DashboardLogic.weeklyCompletions(model.tasks, now: now)
+        let buckets = Bucket.allCases.filter { bucket in
+            tasks.contains { bucket.columns.contains(SATDisplayColumn.column(forStatus: $0.status)) }
         }
-    }
-
-    @ViewBuilder
-    private func metricTile(
-        label: String,
-        value: String,
-        footnote: String,
-        tint: Color,
-        loading: Bool,
-        action: @escaping () -> Void
-    ) -> some View {
-        let p = theme.palette
-        Button(action: action) {
-            VStack(alignment: .leading, spacing: 6) {
-                Text(label.uppercased())
-                    .font(.caption2.weight(.bold))
-                    .tracking(1.1)
-                    .foregroundStyle(p.textMuted.opacity(0.85))
-                    .lineLimit(2)
-                    .minimumScaleFactor(0.8)
-                if loading {
-                    ProgressView()
-                        .tint(tint)
-                        .scaleEffect(0.85)
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                        .padding(.vertical, 6)
-                } else {
-                    Text(value)
-                        .font(.system(size: 28, weight: .black, design: .rounded))
-                        .foregroundStyle(tint)
-                        .minimumScaleFactor(0.7)
-                        .lineLimit(1)
+        VStack(alignment: .leading, spacing: 20) {
+            if !urgent.isEmpty { attention(urgent, now: now, palette: p) }
+            HStack {
+                Text(tasks.count.formatted()).font(.largeTitle.bold()).monospacedDigit()
+                Text("Open tasks").font(.headline)
+                Spacer()
+                Button("View tasks", action: onOpenTasks).font(.subheadline)
+            }
+            if !tasks.isEmpty {
+                GeometryReader { proxy in
+                    HStack(spacing: 0) {
+                        ForEach(buckets) { bucket in
+                            let count = tasks.filter { bucket.columns.contains(SATDisplayColumn.column(forStatus: $0.status)) }.count
+                            Button { selected = bucket } label: {
+                                Rectangle().fill(bucket.tint(p)).frame(height: 8)
+                                    .frame(width: proxy.size.width * CGFloat(count) / CGFloat(tasks.count), height: 32)
+                                    .contentShape(Rectangle())
+                            }.accessibilityLabel("\(bucket.rawValue), \(count)")
+                        }
+                    }
+                }.frame(height: 32)
+                LazyVGrid(columns: [GridItem(.adaptive(minimum: 135), alignment: .leading)]) {
+                    ForEach(buckets) { bucket in
+                        let count = tasks.filter { bucket.columns.contains(SATDisplayColumn.column(forStatus: $0.status)) }.count
+                        Button { selected = bucket } label: {
+                            HStack(spacing: 5) {
+                                Circle().fill(bucket.tint(p)).frame(width: 8, height: 8)
+                                Text(bucket.rawValue)
+                                Text(count.formatted()).bold()
+                            }.font(.caption).frame(minHeight: 40)
+                        }
+                    }
                 }
-                Text(footnote)
-                    .font(.caption.weight(.semibold))
-                    .foregroundStyle(p.textMuted)
-                    .lineLimit(1)
             }
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .padding(12)
-            .background(p.surfaceMuted.opacity(0.55))
-            .clipShape(RoundedRectangle(cornerRadius: SATRadius.control + 2, style: .continuous))
-        }
-        .buttonStyle(SATPressStyle())
+            HStack {
+                Text(weekly.current.formatted()).font(.title.bold())
+                VStack(alignment: .leading) {
+                    Text("Completed tasks").font(.headline)
+                    Text("Last 7 days").font(.caption)
+                }
+                Spacer()
+                VStack(alignment: .trailing) {
+                    Text(weekly.previous.formatted()).bold()
+                    Text("Last week").font(.caption)
+                }.foregroundStyle(p.textMuted)
+            }.padding().background(p.surfaceMuted, in: RoundedRectangle(cornerRadius: 14))
+            if weekly.estimated > 0 { Text("\(weekly.estimated) estimated from last update").font(.caption) }
+            if weekly.missing > 0 { Text("\(weekly.missing) without a valid date excluded").font(.caption) }
+        }.buttonStyle(.plain)
+    }
+
+    private func attention(_ tasks: [TaskItem], now: Date, palette p: SATThemePalette) -> some View {
+        let index = tasks.firstIndex { $0.id == attentionID } ?? 0
+        let task = tasks[index]
+        let approval = task.status == "needs_approval"
+        let reasons = [approval ? "Approval" : nil, task.status == "blocked" ? "Blocked" : nil, due(task) < now ? "Overdue" : nil]
+        return VStack(alignment: .leading, spacing: 10) {
+            HStack {
+                Text("Needs your attention").font(.headline)
+                Spacer()
+                if tasks.count > 1 {
+                    Text("\(index + 1) of \(tasks.count)").font(.caption)
+                    ForEach([-1, 1], id: \.self) { step in
+                        Button { attentionID = tasks[(index + tasks.count + step) % tasks.count].id } label: {
+                            Image(systemName: step < 0 ? "chevron.left" : "chevron.right").frame(width: 36, height: 44)
+                        }.accessibilityLabel(step < 0 ? "Previous task" : "Next task")
+                    }
+                }
+            }
+            Text(reasons.compactMap { $0 }.joined(separator: " · ")).font(.caption.bold()).foregroundStyle(p.danger)
+            Text(task.title).font(.title3.bold())
+            if due(task) != .distantFuture { Text("Due \(due(task).formatted())").font(.caption) }
+            Button(approval ? "Review request" : "Open task") { onOpenTask(task.id) }.buttonStyle(.borderedProminent)
+        }.padding().background(p.surfaceMuted, in: RoundedRectangle(cornerRadius: 16))
     }
 
     @ViewBuilder
     private func agentPresenceSection(palette p: SATThemePalette) -> some View {
         VStack(alignment: .leading, spacing: 12) {
-            HStack {
-                VStack(alignment: .leading, spacing: 4) {
-                    Text("AGENT PRESENCE")
-                        .font(.caption2.weight(.bold))
-                        .tracking(1.1)
-                        .foregroundStyle(p.textMuted.opacity(0.85))
-                    if let subtitle = agentPresenceSubtitle {
-                        Text(subtitle)
-                            .font(.satHeadline)
-                            .foregroundStyle(p.text)
-                    }
-                }
-                Spacer(minLength: 8)
-                if workstreamIsLive {
-                    SATTypingDots(color: p.primary)
-                } else if model.activeCount > 0 {
-                    Circle()
-                        .fill(p.success)
-                        .frame(width: 8, height: 8)
-                        .shadow(color: p.success.opacity(0.55), radius: 6)
-                }
-            }
-
             if model.loadingAgents {
                 ProgressView().tint(p.primary)
             } else {
@@ -247,17 +250,6 @@ struct DashboardLaunchBriefView: View {
                 }
             }
         }
-    }
-
-    private var agentPresenceSubtitle: String? {
-        if workstreamIsLive {
-            let name = DashboardLogic.agentDisplayName(for: activeAgentId, in: model.agents)
-            return "\(name) is pulling the thread"
-        }
-        if model.activeCount > 0 {
-            return "\(model.activeCount) agent\(model.activeCount == 1 ? "" : "s") online"
-        }
-        return nil
     }
 
     @ViewBuilder
@@ -539,18 +531,9 @@ private struct DashboardAgentTheaterCard: View {
         let active = agent.active || isPinging
         VStack(alignment: .leading, spacing: 0) {
             Button(action: onOpen) {
-                VStack(alignment: .leading, spacing: 8) {
+                HStack(spacing: 8) {
                     SATAgentAvatar(agentId: agent.id, size: .large)
-                    Text(agent.role)
-                        .font(.subheadline.weight(.black))
-                        .foregroundStyle(active ? p.text : p.textMuted)
-                        .lineLimit(1)
-                    Text(agent.id)
-                        .font(.system(size: 10, weight: .semibold))
-                        .textCase(.uppercase)
-                        .tracking(1.2)
-                        .foregroundStyle((active ? p.text : p.textMuted).opacity(0.55))
-                        .lineLimit(1)
+                    Text(agent.role).font(.subheadline.bold()).foregroundStyle(p.text).lineLimit(1)
                 }
                 .frame(width: 148, alignment: .leading)
             }

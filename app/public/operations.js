@@ -56,6 +56,7 @@ function configure() {
         : "Delegate role";
   $("slug-label").hidden = !["skill", "delegation", "connector"].includes(kind);
   $("body-label").hidden = visualSteps || ["skill", "connector"].includes(kind);
+  $("due-label").hidden = kind !== "task";
   $("state-label").hidden = kind !== "task";
   $("publish-label").hidden = kind !== "artifact";
   if (kind==="connector" && !$("connector-names")) {
@@ -115,7 +116,7 @@ function value() {
   if (kind === "pulse") return { kind, name, instructions: body };
   if (kind === "artifact")
     return { kind, name, body, published: $("published").checked };
-  return { kind, name, body, status: $("task-state").value };
+  return { kind, name, body, status: $("task-state").value, dueAt: $("due").value ? new Date($("due").value).toISOString() : null };
 }
 $("editor").onsubmit = async (event) => {
   event.preventDefault();
@@ -161,6 +162,10 @@ function edit(row) {
     row.instructions ??
     "";
   $("slug").value = row.skill ?? row.agent ?? row.connector ?? "";
+  if (row.dueAt) {
+    const date = new Date(row.dueAt);
+    $("due").value = new Date(date.getTime() - date.getTimezoneOffset()*60000).toISOString().slice(0,16);
+  } else $("due").value = "";
   $("task-state").value = row.status ?? "open";
   $("published").checked = row.published === true;
   $("cancel").hidden = false;

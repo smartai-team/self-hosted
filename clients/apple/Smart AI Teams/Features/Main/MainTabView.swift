@@ -229,6 +229,17 @@ struct MainTabView: View {
         }
     }
 
+    @AppStorage("sat.mac.factories.position") private var factoryPosition = "agents"
+
+    private var sidebarTabs: [Tab] {
+        var tabs = Tab.allCases.filter { $0 != .factories }
+        if factoryPosition != "hidden" {
+            let index = tabs.firstIndex { $0.rawValue == factoryPosition }
+            tabs.insert(.factories, at: index.map { $0 + 1 } ?? 0)
+        }
+        return tabs
+    }
+
     private var workspaceSidebar: some View {
         VStack(alignment: .leading, spacing: 6) {
             sidebarControls.padding(.bottom, 8)
@@ -240,7 +251,7 @@ struct MainTabView: View {
             }
             ScrollView {
                 VStack(alignment: .leading, spacing: 3) {
-                    ForEach(Array(Tab.allCases.enumerated()), id: \.element) { index, destination in
+                    ForEach(Array(sidebarTabs.enumerated()), id: \.element) { index, destination in
                         Button {
                             selectTab(destination)
                         } label: {
