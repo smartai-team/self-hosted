@@ -6,6 +6,9 @@ import SwiftUI
 final class DashboardViewModel {
     var tasks: [TaskItem] = []
     var agents: [AgentSummary] = []
+    #if targetEnvironment(macCatalyst)
+    var canShowTokenChart = false
+    #endif
     var analytics: AnalyticsSummaryResponse?
     var commandCenter: CommandCenterSummary?
     var workstream: OnboardingWorkstreamState?
@@ -288,7 +291,14 @@ final class DashboardViewModel {
         if showLoading { loadingAnalytics = true }
         defer { if showLoading { loadingAnalytics = false } }
         do {
+            #if targetEnvironment(macCatalyst)
+            canShowTokenChart = false
+            let access = try? await api.fetchPlatformMe(usageDetail: false)
+            #endif
             analytics = try await api.fetchAnalyticsSummary(range: dateRange.rawValue)
+            #if targetEnvironment(macCatalyst)
+            canShowTokenChart = access?.ok == true && access?.featureAccess?.insights == true
+            #endif
         } catch {
             // Optional for launch brief.
         }

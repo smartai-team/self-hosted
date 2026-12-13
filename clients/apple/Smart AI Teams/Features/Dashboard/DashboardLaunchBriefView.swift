@@ -104,7 +104,7 @@ struct DashboardLaunchBriefView: View {
                 }
             }
             #if targetEnvironment(macCatalyst)
-            if !setupInProgress, let series = model.analytics?.series {
+            if model.canShowTokenChart, !setupInProgress, let series = model.analytics?.series {
                 DailyTokenChart(series: series, range: model.dateRange)
             }
             #endif
