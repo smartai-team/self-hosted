@@ -327,8 +327,8 @@ function updateActionControl() {
     $("feature").value === "chat";
   $("memory-panel").hidden=!eligible||state?.runtime!=="lightweight"||!state?.modelId;
   $("action-permission").hidden = !eligible;
-  $("project-permission").hidden=!eligible;
-  if(!eligible)$("allow-project").checked=false;
+  $("project-permission").hidden=!eligible && $("feature").value!=="build";
+  if($("project-permission").hidden)$("allow-project").checked=false;
   if (!eligible) $("allow-actions").checked = false;
 }
 
@@ -344,7 +344,7 @@ function displayFeature(){
   $("prompt").placeholder=hint;
   updateActionControl();
 }
-$("feature").onchange=displayFeature;
+$("feature").onchange=()=>{ $("allow-project").checked=false; displayFeature(); };
 displayFeature();
 let draftRequest;
 $("run-form").onsubmit = async (event) => {
@@ -354,7 +354,7 @@ $("run-form").onsubmit = async (event) => {
     prompt = $("prompt").value.trim();
   const allowActions =
     !$("action-permission").hidden && $("allow-actions").checked;
-  const allowProject=feature==="chat"&&$("allow-project").checked;
+  const allowProject=["chat","build"].includes(feature)&&$("allow-project").checked;
   if (
     !draftRequest || allowProject!==draftRequest.allowProject ||
     allowActions !== draftRequest.allowActions ||

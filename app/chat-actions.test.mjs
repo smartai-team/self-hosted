@@ -238,9 +238,10 @@ test("the OpenClaw allowlist matches only native read and registered owner tools
     await readFile(new URL("../deploy/openclaw.json", import.meta.url), "utf8"),
   );
   const { toolkit } = await createSatTools(ws, run, root, () => {}, signal, {},{project:true,packages:root});
+  const build = await createSatTools(ws, {...run,feature:"build"}, root, undefined, signal, undefined,{project:true,packages:root});
   assert.deepEqual(
     config.tools.allow.sort(),
-    ["read", ...toolkit.definitions.map((item) => item.name)].sort(),
+    [...new Set(["read", ...[...toolkit.definitions,...build.toolkit.definitions].map((item) => item.name)])].sort(),
   );
   assert.equal(config.tools.fs.workspaceOnly, true);
 });
@@ -254,6 +255,11 @@ test("gateway upgrade only applies to the original stock read-only template", as
   const target = join(root, "gateway.json");
   assert.equal(initialize(target, source), "new");
   assert.equal(initialize(target, source), "current");
+  const stock = structuredClone(config);
+  stock.tools.allow=stock.tools.allow.filter(name=>!["sat_read_lines", "sat_search_project", "sat_apply_patch", "sat_verify_project", "sat_prepare_preview"].includes(name));
+  await writeFile(target, JSON.stringify(stock));
+  assert.equal(initialize(target, source), "upgraded");
+  assert.deepEqual(JSON.parse(await readFile(target, "utf8")), config);
   config.tools.allow = ["read"];
   await writeFile(target, JSON.stringify(config));
   assert.equal(initialize(target, source), "upgraded");

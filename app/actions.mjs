@@ -154,7 +154,7 @@ export async function execute(
     return revisePage(workspace, run, router, signal);
   // Use the immutable admission record for every step, including Factory handoffs.
   const sat =
-    run.feature === "chat" || (run.runtime === "lightweight" && run.feature !== "imagine")
+    run.feature === "chat" || (run.feature === "build" && grants.project === true) || (run.runtime === "lightweight" && run.feature !== "imagine")
       ? await createSatTools(
           workspace,
           run,
@@ -271,6 +271,14 @@ export async function execute(
       return { text: [answer, ...sat.receipts.values()].join("\n\n") };
     }
     case "build": {
+      if (sat?.projectPreview) {
+        await turn({
+          ...request,
+          instructions: "Build a responsive, accessible static page in saved project files. Use separate HTML and CSS. Include </head> and omit scripts, links to assets, navigation and submissions. Verify the files. Finish with sat_prepare_preview using the saved HTML and ordered CSS revisions. After it succeeds, respond briefly. Only the prepared page will be displayed.",
+        });
+        signal.throwIfAborted();
+        return { text: sat.projectPreview() };
+      }
       const answer = await turn({
         ...request,
         instructions: pageInstructions,

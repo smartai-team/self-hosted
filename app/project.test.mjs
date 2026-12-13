@@ -101,3 +101,66 @@ test("a child retains the admitted model after a switch", async (t) => {
   );
   assert.equal(ws.settings().modelId, "openai/gpt-6-sol");
 });
+
+test("project patch is atomic across revisions, ambiguity, protected notes and new files", async t => {
+  const { ws, root } = await fixture(t);
+  ws.select("lightweight", 0);
+  const { run } = ws.admit(randomUUID(), "chat", "Fix the tests");
+  const tools = async project => (await createSatTools(ws, run, root, undefined,
+    new AbortController().signal, undefined, { project })).toolkit;
+  const restricted = await tools(false);
+  for (const name of ["sat_search_project", "sat_read_lines", "sat_apply_patch", "sat_verify_project"])
+    await assert.rejects(restricted.invoke(name, {}), /UNKNOWN_TOOL/);
+  const { invoke } = await tools(true);
+  const store = project(ws.db);
+  const input = store.change({ path:"src/calc.py", revision:0, text:"def double(n):\n    return n * 3" }, "owner");
+  const testFile = store.change({ path:"checks.py", revision:0, text:"from src.calc import double\nassert double(2) == 6" }, "owner");
+  const patch = files => invoke("sat_apply_patch", {files});
+  const edit = (ref,before,after) => ({ ...ref, edits:[{before,after}] });
+  const fix = edit(input,"n * 3","n * 2");
+  const check = edit(testFile,"== 6","== 4");
+  const secret = { path:"Sub/Memory.md", revision:0 };
+  await assert.rejects(invoke("sat_save_file", { ...secret, text:"note" }), /RESERVED_MEMORY_FILE/);
+  await assert.rejects(patch([fix, edit(secret,"","note")]), /RESERVED_MEMORY_FILE/);
+  await assert.rejects(patch([fix, { ...check, revision:1 }]), /REVISION_CHANGED/);
+  await assert.rejects(patch([fix, fix]), /DUPLICATE_PATH/);
+  await assert.rejects(patch([fix, edit(testFile,"double","triple")]), /EDIT_AMBIGUOUS/);
+  assert.equal(store.get(input.path).revision,input.revision);
+  assert.equal(ws.db.prepare("SELECT count(*) AS n FROM project_changes").get().n,2);
+  const found = await invoke("sat_search_project",{ query:"double", pathPrefix:"src/", startFile:0, startLine:1 });
+  assert.equal(found.matches.length,1);
+  assert.equal(found.matches[0].revision,input.revision);
+  const lines = await invoke("sat_read_lines",{ path:input.path, startLine:2,endLine:2 });
+  assert.equal(lines.text,"    return n * 3");
+  const { changes } = await patch([fix, check, edit({ path:"src/__init__.py",revision:0 },"","# package")]);
+  await assert.rejects(patch([fix,check]),/REVISION_CHANGED/);
+  const verify = files => invoke("sat_verify_project", {files, language:"python",code:"import checks"});
+  await assert.rejects(verify([input]),/REVISION_CHANGED/);
+  const result = await verify(changes);
+  assert.equal(result.exitCode,0,result.stderr);
+  assert.equal(result.current,true);
+  const pending = verify(changes);
+  store.change({ ...changes[0],text:"changed" },"owner");
+  assert.equal((await pending).current,false);
+});
+
+test("Build preview requires exact revisions, rejects stale results and respects project access", async t => {
+  const { ws, root } = await fixture(t);
+  ws.select("lightweight", 0);
+  const { run } = ws.admit(randomUUID(), "build", "Prepare the static page");
+  const tools = project => createSatTools(ws, run, root, undefined,
+    new AbortController().signal, undefined, { project });
+  await assert.rejects((await tools(false)).toolkit.invoke("sat_prepare_preview",{}), /UNKNOWN_TOOL/);
+  const { toolkit, projectPreview } = await tools(true);
+  assert.throws(projectPreview, /BUILD_PREVIEW_REQUIRED/);
+  const save = (path,text) => toolkit.invoke("sat_save_file",{path,text,revision:0});
+  const html = await save("page.html","<html><head></head><body>Hello</body></html>");
+  const style = await save("blue.css","body {color: blue}");
+  const args = {html,styles:[style]};
+  await toolkit.invoke("sat_prepare_preview",args);
+  assert.match(projectPreview(), /<style>body \{color: blue\}<\/style>/);
+  project(ws.db).change({...style,text:"body {color: red}"},"owner");
+  assert.throws(projectPreview,/REVISION_CHANGED/);
+  await assert.rejects(toolkit.invoke("sat_prepare_preview",args),/REVISION_CHANGED/);
+  assert.throws(projectPreview,/BUILD_PREVIEW_REQUIRED/);
+});

@@ -586,7 +586,7 @@ export function startWorkspace(env = process.env) {
       if (run.prompt !== prompt || run.feature !== body.feature ||
           run.operation?.buildBase !== body.buildBase || run.operation?.localEdit)
         return reply(409, { error: "REQUEST_ID_IN_USE" });
-      if (added) launch(run, body.allowActions === true, body.feature==="chat"&&body.allowProject===true,body.memory);
+      if (added) launch(run, body.allowActions === true, ["chat","build"].includes(body.feature)&&!edit&&body.allowProject===true,body.memory);
       return reply(added ? 202 : 200, run);
     } catch {
       return reply(500, { error: "WORKSPACE_ERROR" });

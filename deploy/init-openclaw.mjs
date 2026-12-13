@@ -22,9 +22,11 @@ export function initialize(path, template) {
     if (isDeepStrictEqual(current, next)) return "current";
     const old = structuredClone(next);
     old.tools.allow = ["read"];
-    const previousStock=structuredClone(next);
+    const projectStock=structuredClone(next);
+    projectStock.tools.allow=projectStock.tools.allow.filter(name=>!["sat_read_lines", "sat_search_project", "sat_apply_patch", "sat_verify_project", "sat_prepare_preview"].includes(name));
+    const previousStock=structuredClone(projectStock);
     previousStock.tools.allow=previousStock.tools.allow.filter(name=>!["sat_project_files","sat_read_project","sat_save_file","sat_run_code","sat_install_module"].includes(name));
-    if (!isDeepStrictEqual(current, old)&&!isDeepStrictEqual(current,previousStock)) return "custom";
+    if (!isDeepStrictEqual(current, old)&&!isDeepStrictEqual(current,projectStock)&&!isDeepStrictEqual(current,previousStock)) return "custom";
   }
   const temporary = path + "." + randomUUID();
   writeFileSync(temporary, JSON.stringify(next, null, 2) + "\n", {

@@ -20,6 +20,18 @@ try {
   globalThis.fetch = async (url, init) => {
     assert.equal(new URL(url).hostname, "api.anthropic.com");
     calls.push(JSON.parse(init.body));
+    const call = calls.at(-1);
+    if (call.tools?.some(t => t.name === "sat_prepare_preview")) {
+      const tool = (name,input) => Response.json({stop_reason:"tool_use",
+        content:[{ type:"tool_use",id:"local"+calls.length,name,input }]});
+      const html = {path:"index.html",revision:1}, style = {path:"site.css",revision:2};
+      if (calls.length === 3) return tool("sat_apply_patch", {files:[
+        {path:html.path, revision:0, edits:[{before:"", after:"<html><head></head><body><h1>Project</h1></body></html>"}]},
+        {path:style.path, revision:0, edits:[{before:"", after:"h1 { color: blue }"}]},
+      ]});
+      if (calls.length === 4) return tool("sat_prepare_preview",{html,styles:[style]});
+      return Response.json({stop_reason:"end_turn",content:[{type:"text",text:"Ready"}]});
+    }
     return Response.json({stop_reason:"end_turn", content:[
       {type:"text", text:calls.length === 1 ? source : source.replace("First","Third")},
     ]});
@@ -78,8 +90,17 @@ try {
   assert.equal(await page.inputValue("#build-changes"), "Keep this draft");
   await page.setViewportSize({width:375,height:720});
   assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth <= innerWidth));
+  await page.check("#allow-project");
+  await page.fill("#prompt", "Build a project page");
+  await page.click("#submit");
+  await frame.getByRole("heading", {name:"Project"}).waitFor();
+  assert.equal(await page.isChecked("#allow-project"), false);
+  assert.equal(await frame.locator("h1").evaluate(el => getComputedStyle(el).color), "rgb(0, 0, 255)");
+  await page.reload();
+  await frame.getByRole("heading", {name:"Project"}).waitFor();
+  assert.equal(calls.length,5);
   assert.deepEqual(external,[]);
-  console.log("Passed Build preview isolation, source download, local edits, AI revision, version history, drafts and phone layout.");
+  console.log("Passed Build preview isolation, source download, local edits, AI revision, version history, drafts, phone layout and multi-file project preview.");
 } finally {
   globalThis.fetch = send;
   await browser?.close();

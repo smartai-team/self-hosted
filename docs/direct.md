@@ -33,6 +33,17 @@ In Chat enable **Allow code and project files** for one message. For example, tr
 - Use [offline packages](packages.md) to install reviewed Python packages and JavaScript ES modules, including pinned dependencies. The examples include a ready-to-mount library. QuickJS diagnostics on stderr count as a failed run.
 - This preview is for one trusted owner. Use separate machines or equivalent isolation for unrelated customers. The worker shares the workspace container's resource limits. Keep your model keys, account tokens and private configuration outside project files and the shared workspace mount.
 
+### Edit a project and preview it in Build
+
+Enable **Allow code and project files** for a single Chat message or new Build. This allows the model to inspect and change saved project files. Changes persist even if a later step fails. Keep sensitive material out of the project. Child runs and AI revisions of a saved preview do not inherit access.
+
+Try “Update the heading in index.html and its style in site.css, verify both files and preview the result.” Build combines one HTML file with up to eight ordered stylesheets and saves a static snapshot. Include a closing head tag for stylesheet insertion. The existing preview sandbox strips scripts and navigation. Editing that snapshot creates a new page version, leaving the project files unchanged.
+
+- `sat_search_project` finds literal text and returns the first match per line. `sat_read_lines` uses inclusive, one-based ranges.
+- `sat_apply_patch` edits up to 12 paths in one transaction. Each replacement needs one exact match in the original revision. A stale revision, overlapping edits or ambiguous match cancels the entire patch.
+- `sat_verify_project` tests the named revisions in the disposable sandbox. Check the exit code and diagnostics. A false `current` flag means a file changed during testing.
+- `sat_prepare_preview` selects the HTML and CSS revisions for a Build. If a selected revision changes before completion, the run needs attention.
+
 ## Connect your own OAuth application
 
 Use an HTTPS reverse proxy with a fixed public hostname. Forward the exact Host header, protect the owner login and omit query strings, credentials and cookies from access logs. The authorization flow requires an ordinary browser on the configured public origin. Provider sign-in may be blocked in an embedded app browser.

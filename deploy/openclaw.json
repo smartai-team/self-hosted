@@ -56,7 +56,12 @@
       "sat_read_project",
       "sat_save_file",
       "sat_run_code",
-      "sat_install_module"
+      "sat_install_module",
+      "sat_read_lines",
+      "sat_search_project",
+      "sat_apply_patch",
+      "sat_verify_project",
+      "sat_prepare_preview"
     ],
     "fs": {
       "workspaceOnly": true
