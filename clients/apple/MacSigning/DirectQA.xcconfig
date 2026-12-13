@@ -1,0 +1,5 @@
+// Local test host for the direct Mac distribution. Never provision or sign for delivery.
+#include "Local.xcconfig"
+SAT_MAC_BUNDLE_SUFFIX = .direct-tests
+SAT_MAC_ENTITLEMENTS = MacSigning/Direct.entitlements
+ENABLE_APP_SANDBOX = NO

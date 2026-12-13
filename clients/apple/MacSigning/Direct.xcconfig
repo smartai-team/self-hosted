@@ -1,0 +1,6 @@
+// Mac download. Supply the distribution team and Developer ID profile when signing a release.
+CODE_SIGN_STYLE = Manual
+CODE_SIGN_IDENTITY = Developer ID Application
+ENABLE_HARDENED_RUNTIME = YES
+ENABLE_APP_SANDBOX = NO
+SAT_MAC_ENTITLEMENTS = MacSigning/DeveloperID.entitlements

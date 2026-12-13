@@ -1,0 +1,93 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+	<key>CFBundleDisplayName</key>
+	<string>Smart AI Teams</string>
+	<key>UIAppFonts</key>
+	<array>
+		<string>PlayfairDisplay-Variable.ttf</string>
+		<string>PlusJakartaSans-Variable.ttf</string>
+		<string>Inter-Variable.ttf</string>
+	</array>
+	<key>CFBundleURLTypes</key>
+	<array>
+		<dict>
+			<key>CFBundleURLName</key>
+			<string>com.smartaiteam.auth</string>
+			<key>CFBundleURLSchemes</key>
+			<array>
+				<string>smartaiteam</string>
+			</array>
+		</dict>
+		<dict>
+			<key>CFBundleURLName</key>
+			<string>$(SAT_GOOGLE_REVERSED_CLIENT_ID)</string>
+			<key>CFBundleURLSchemes</key>
+			<array>
+				<string>$(SAT_GOOGLE_REVERSED_CLIENT_ID)</string>
+			</array>
+		</dict>
+	</array>
+	<key>NSLocalNetworkUsageDescription</key>
+    <string>Connect to the Smart AI Teams server you choose on your local network.</string>
+    <key>NSFaceIDUsageDescription</key>
+	<string>Unlock Smart AI Teams with Face ID to protect your workspace.</string>
+	<key>NSAppleEventsUsageDescription</key>
+	<string>Smart AI Teams uses app automation to draft Mail replies and write into blank TextEdit documents when you run a task.</string>
+	<key>NSMicrophoneUsageDescription</key>
+	<string>Talk live with your AI agents using your microphone.</string>
+	<key>UIBackgroundModes</key>
+	<array>
+		<string>audio</string>
+	</array>
+	<key>ITSAppUsesNonExemptEncryption</key>
+	<false/>
+	<key>NSHumanReadableCopyright</key>
+	<string>Smart AI Teams</string>
+	<key>LSSupportsOpeningDocumentsInPlace</key>
+	<true/>
+	<key>CFBundleDocumentTypes</key>
+	<array>
+		<dict>
+			<key>CFBundleTypeName</key>
+			<string>Agent Skill Playbook</string>
+			<key>LSHandlerRank</key>
+			<string>Alternate</string>
+			<key>LSItemContentTypes</key>
+			<array>
+				<string>net.daringfireball.markdown</string>
+				<string>public.plain-text</string>
+				<string>public.text</string>
+			</array>
+		</dict>
+	</array>
+	<key>UTImportedTypeDeclarations</key>
+	<array>
+		<dict>
+			<key>UTTypeIdentifier</key>
+			<string>com.smartaiteam.skill-playbook</string>
+			<key>UTTypeDescription</key>
+			<string>Agent Skill Playbook</string>
+			<key>UTTypeConformsTo</key>
+			<array>
+				<string>public.text</string>
+				<string>public.plain-text</string>
+			</array>
+			<key>UTTypeTagSpecification</key>
+			<dict>
+				<key>public.filename-extension</key>
+				<array>
+					<string>md</string>
+					<string>markdown</string>
+				</array>
+			</dict>
+		</dict>
+	</array>
+	<key>UILaunchScreen</key>
+	<dict>
+		<key>UIColorName</key>
+		<string>AccentColor</string>
+	</dict>
+</dict>
+</plist>

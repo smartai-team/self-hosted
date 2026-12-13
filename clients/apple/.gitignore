@@ -1,0 +1,21 @@
+# Xcode / Swift
+## User-specific Xcode state
+xcuserdata/
+*.xcuserstate
+*.xcuserdatad/
+
+## Build artifacts
+DerivedData/
+build/
+*.moved-aside
+*.hmap
+*.ipa
+*.dSYM.zip
+*.dSYM
+
+## Swift Package Manager
+.swiftpm/xcode/package.xcworkspace/contents.xcworkspacedata
+.build/
+
+## macOS
+.DS_Store

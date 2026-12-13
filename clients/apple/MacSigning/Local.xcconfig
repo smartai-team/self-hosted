@@ -1,0 +1,7 @@
+// Local development only. No developer account or remote provisioning.
+CODE_SIGN_STYLE = Manual
+CODE_SIGN_IDENTITY = -
+DEVELOPMENT_TEAM =
+SAT_MAC_ENTITLEMENTS = MacSigning/Local.entitlements
+SAT_MAC_BUNDLE_SUFFIX = .local
+SWIFT_ACTIVE_COMPILATION_CONDITIONS = $(inherited) SAT_LOCAL_MAC

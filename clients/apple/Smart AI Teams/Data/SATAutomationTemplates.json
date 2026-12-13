@@ -1,0 +1,1578 @@
+{
+  "version": 1,
+  "templates": [
+    {
+      "id": "office-30m-weekend-4h",
+      "title": "Work the board",
+      "detail": "Every 30 minutes, 9–5 Mon–Fri, then every 4 hours Sat/Sun",
+      "intervalId": "30m_office_plus_4h_weekend",
+      "coverAspect": "4:3",
+      "kind": "pulse",
+      "scheduleExpr": "*/30 9-17 * * 1-5",
+      "weekendExpr": "0 */4 * * 0,6",
+      "toolIds": []
+    },
+    {
+      "id": "office-15m",
+      "title": "Workday heartbeat",
+      "detail": "Every 15 minutes, 9–5 Mon–Fri",
+      "intervalId": "15m_office",
+      "coverAspect": "3:4",
+      "kind": "pulse",
+      "scheduleExpr": "*/15 9-17 * * 1-5",
+      "weekendExpr": null,
+      "toolIds": []
+    },
+    {
+      "id": "monday-9",
+      "title": "Monday at 9",
+      "detail": "Work the board once, Mondays at 9:00",
+      "intervalId": "mon_9",
+      "coverAspect": "16:9",
+      "kind": "pulse",
+      "scheduleExpr": "0 9 * * 1",
+      "weekendExpr": null,
+      "toolIds": []
+    },
+    {
+      "id": "long-day-weekend",
+      "title": "Stay on the board",
+      "detail": "Every 15 minutes, 9am–9pm Mon–Fri, then every 3 hours Sat/Sun",
+      "intervalId": "15m_workday_plus_3h_weekend",
+      "coverAspect": "4:3",
+      "kind": "pulse",
+      "scheduleExpr": "*/15 9-21 * * 1-5",
+      "weekendExpr": "0 */3 * * 0,6",
+      "toolIds": []
+    },
+    {
+      "id": "hourly-office",
+      "title": "Hourly desk check",
+      "detail": "Every hour, 9–5 Mon–Fri",
+      "intervalId": "1h_office",
+      "coverAspect": "1:1",
+      "kind": "pulse",
+      "scheduleExpr": "0 9-17 * * 1-5",
+      "weekendExpr": null,
+      "toolIds": []
+    },
+    {
+      "id": "weekday-9",
+      "title": "Weekday morning",
+      "detail": "Work the board at 9:00, Monday–Friday",
+      "intervalId": "weekday_9",
+      "coverAspect": "16:9",
+      "kind": "pulse",
+      "scheduleExpr": "0 9 * * 1-5",
+      "weekendExpr": null,
+      "toolIds": []
+    },
+    {
+      "id": "always-on-30m",
+      "title": "Always on",
+      "detail": "Every 30 minutes, all week",
+      "intervalId": "30m",
+      "coverAspect": "1:1",
+      "kind": "pulse",
+      "scheduleExpr": "*/30 * * * *",
+      "weekendExpr": null,
+      "toolIds": []
+    },
+    {
+      "id": "light-3h",
+      "title": "Light check-in",
+      "detail": "Every 3 hours",
+      "intervalId": "3h",
+      "coverAspect": "3:4",
+      "kind": "pulse",
+      "scheduleExpr": "0 */3 * * *",
+      "weekendExpr": null,
+      "toolIds": []
+    },
+    {
+      "id": "morning-brief",
+      "title": "Morning brief",
+      "scheduleExpr": "0 8 * * 1-5",
+      "coverAspect": "4:3",
+      "toolIds": [
+        "gcal",
+        "gmail",
+        "slack",
+        "openai",
+        "anthropic",
+        "grok"
+      ],
+      "message": "Prepare this morning's operator brief in the workspace timezone.\n1) Check today's calendar (Google Calendar if connected) and list meetings with time, attendees, and one prep note each.\n2) Skim unread email (Gmail if connected) for anything that needs a same-day reply. Do not send mail.\n3) Scan the task board for blockers, overdue work, and anything waiting on a human.\n4) Mention weather only if it affects travel or outdoor plans.\nDeliver 5–8 bullets, most urgent first. If a connector is missing, skip that section in one line. Create a task only if something new needs follow-up. If nothing needs attention, reply HEARTBEAT_OK.",
+      "kind": "job",
+      "timeoutSeconds": 240
+    },
+    {
+      "id": "inbox-triage",
+      "title": "Inbox triage",
+      "scheduleExpr": "0 9 * * 1-5",
+      "coverAspect": "3:4",
+      "toolIds": [
+        "gmail",
+        "outlook",
+        "slack",
+        "openai",
+        "anthropic",
+        "grok"
+      ],
+      "message": "Triage the connected inbox (Gmail if connected).\nList threads that need a human today: sender, subject, why it matters, suggested next step.\nDraft replies in your response for anything you can answer from workspace context. Do not send mail unless the operator already approved sending.\nCreate a task only for real work, not newsletters.\nCap the report at 8 threads. Ignore promotions, social, and automated receipts. If Gmail is not connected, say so and stop. If the inbox is clean, reply HEARTBEAT_OK.",
+      "kind": "job",
+      "timeoutSeconds": 240
+    },
+    {
+      "id": "weekly-news",
+      "title": "Weekly news report",
+      "scheduleExpr": "0 9 * * 1",
+      "coverAspect": "16:9",
+      "timeoutSeconds": 360,
+      "toolIds": [
+        "browser",
+        "bing",
+        "slack",
+        "openai",
+        "anthropic",
+        "grok"
+      ],
+      "message": "Compile a weekly news brief for this team.\nInfer the industry, customers, and competitors from workspace memory, recent tasks, and artifacts. Search the web for the last 7 days only.\nDeliver: 5 stories that should change how we work this week (headline, why it matters, source); 2 things we can ignore; 1 recommended action (create a task if it is real work).\nSkip gossip and generic AI roundups. Prefer primary sources. If you cannot infer the domain, still deliver the best brief you can and say what you assumed.",
+      "kind": "job"
+    },
+    {
+      "id": "weather-report",
+      "title": "Weather report",
+      "scheduleExpr": "0 7 * * *",
+      "coverAspect": "1:1",
+      "toolIds": [
+        "gcal",
+        "browser",
+        "openai",
+        "anthropic",
+        "grok"
+      ],
+      "message": "Give today's weather brief for the workspace timezone and any locations on today's calendar.\nInclude conditions, high/low, precipitation, and whether anyone should adjust travel or outdoor plans.\nOne short paragraph plus 3 bullets. If you cannot determine a location, use the workspace timezone city and say so.\nIf weather is ordinary, keep it to 4 lines. Do not create tasks unless weather will break a scheduled meeting or trip.",
+      "kind": "job",
+      "timeoutSeconds": 240
+    },
+    {
+      "id": "kpi-report",
+      "title": "KPI report",
+      "scheduleExpr": "0 9 * * 1",
+      "coverAspect": "4:3",
+      "timeoutSeconds": 360,
+      "toolIds": [
+        "google-analytics",
+        "hubspot",
+        "excel",
+        "openai",
+        "anthropic",
+        "grok"
+      ],
+      "message": "Produce this week's KPI snapshot.\nLook for connected Sheets, analytics, CRM, ads, or workspace artifacts with metrics. Compare to last week when you can.\nDeliver a tight scorecard: 4–6 KPIs with current value, direction (up/down/flat), and a one-line read; 1 risk; 1 opportunity.\nDo not invent numbers. If a source is missing, list the KPI as \"needs source\" and which connector would unlock it.\nCreate a task only for a metric that is off-track and has a clear owner.",
+      "kind": "job"
+    },
+    {
+      "id": "meeting-prep",
+      "title": "Meeting prep",
+      "scheduleExpr": "0 8 * * 1-5",
+      "coverAspect": "16:9",
+      "toolIds": [
+        "gcal",
+        "google-meet",
+        "gmail",
+        "openai",
+        "anthropic",
+        "grok"
+      ],
+      "message": "Prep the operator for today's meetings.\nRead the calendar (Google Calendar / Meet if connected). For each meeting in the next 10 hours: purpose, attendees, what we owe, and 3 talking points or questions.\nPull context from email, tasks, and docs when they exist. Skip cancelled events and all-day holds.\nIf there are no meetings, reply HEARTBEAT_OK. Do not email attendees.",
+      "kind": "job",
+      "timeoutSeconds": 240
+    },
+    {
+      "id": "end-of-day-wrap",
+      "title": "End-of-day wrap",
+      "scheduleExpr": "0 17 * * 1-5",
+      "coverAspect": "3:4",
+      "toolIds": [
+        "gmail",
+        "slack",
+        "gcal",
+        "openai",
+        "anthropic",
+        "grok"
+      ],
+      "message": "Write the end-of-day wrap.\nWhat shipped, what is blocked, what slipped, and what the operator should decide tonight or tomorrow morning.\nCheck the task board, recent comments, and inbox if connected.\n5–8 bullets. Name owners. Create at most 2 tasks for unfinished work that would otherwise be forgotten. If the day was quiet, reply HEARTBEAT_OK.",
+      "kind": "job",
+      "timeoutSeconds": 240
+    },
+    {
+      "id": "stale-follow-ups",
+      "title": "Stale follow-ups",
+      "scheduleExpr": "0 10 * * 1-5",
+      "coverAspect": "4:3",
+      "toolIds": [
+        "gmail",
+        "slack",
+        "hubspot",
+        "openai",
+        "anthropic",
+        "grok"
+      ],
+      "message": "Find stale follow-ups.\nCheck overdue and blocked tasks, plus unanswered outbound email from the last 14 days if Gmail is connected.\nFor each item: who we are waiting on, how long, and the next nudge (draft only — do not send).\nCap at 8 items. Ignore newsletters. If nothing is stale, reply HEARTBEAT_OK.",
+      "kind": "job",
+      "timeoutSeconds": 240
+    },
+    {
+      "id": "competitor-watch",
+      "title": "Competitor watch",
+      "scheduleExpr": "0 8 * * 1",
+      "coverAspect": "16:9",
+      "timeoutSeconds": 360,
+      "toolIds": [
+        "browser",
+        "bing",
+        "x",
+        "openai",
+        "anthropic",
+        "grok"
+      ],
+      "message": "Run a competitor watch for the last 7 days.\nInfer competitors from memory, the public site, and recent work. Search for launches, pricing, hiring, incidents, and notable press.\nDeliver 4–6 moves, each with: what happened, why it matters to us, and whether we should respond.\nNo filler. If you cannot name competitors, propose 3 from public search and mark them as guesses.",
+      "kind": "job"
+    },
+    {
+      "id": "weekly-digest",
+      "title": "Weekly digest",
+      "scheduleExpr": "0 16 * * 5",
+      "coverAspect": "1:1",
+      "toolIds": [
+        "gcal",
+        "gmail",
+        "slack",
+        "openai",
+        "anthropic",
+        "grok"
+      ],
+      "message": "Write Friday's weekly digest for the operator.\nCover shipped work, open blockers, customer or inbox themes, and next week's first three priorities.\nUse the board, calendar, and email if connected. Keep it to one screen.\nEnd with \"Monday first\" — the single most important start. Create tasks only for priorities that are not already on the board.",
+      "kind": "job",
+      "timeoutSeconds": 240
+    },
+    {
+      "id": "sales-pipeline",
+      "title": "Sales pipeline",
+      "scheduleExpr": "0 9 * * 1",
+      "coverAspect": "3:4",
+      "timeoutSeconds": 360,
+      "toolIds": [
+        "hubspot",
+        "salesforce",
+        "gmail",
+        "openai",
+        "anthropic",
+        "grok"
+      ],
+      "message": "Review the sales pipeline.\nUse a connected CRM, Sheets, or tasks tagged as leads or deals. List open opportunities by stage, aging, and next step. Flag anything silent for 7+ days.\nIf no CRM is connected, reconstruct a pipeline from tasks and email, and say it is inferred. Do not invent deal values.\nCreate a task for each deal that needs a human this week. If there is no pipeline signal, reply HEARTBEAT_OK.",
+      "kind": "job"
+    },
+    {
+      "id": "content-calendar",
+      "title": "Content calendar",
+      "scheduleExpr": "0 9 * * 1",
+      "coverAspect": "4:3",
+      "toolIds": [
+        "notion",
+        "google-drive",
+        "instagram",
+        "openai",
+        "anthropic",
+        "grok"
+      ],
+      "message": "Plan this week's content calendar.\nLook at existing artifacts, social drafts, the task board, and any connected docs or Sheets for planned posts.\nPropose 3–5 pieces for the next 7 days: format, audience, hook, and who should ship it. Reuse work already in progress before inventing new ideas.\nCreate tasks only for pieces that are missing from the board. If the calendar is already full, summarize it and reply with no new tasks.",
+      "kind": "job",
+      "timeoutSeconds": 240
+    },
+    {
+      "id": "research-brief",
+      "title": "Research brief",
+      "detail": "Turn a topic into a short, sourced brief the operator can act on.",
+      "coverAspect": "4:3",
+      "kind": "workflow",
+      "toolIds": [],
+      "workflow": {
+        "title": "Research brief",
+        "objective": "Turn a topic into a short, sourced brief the operator can act on.",
+        "description": "The simplest useful workflow: Start hands the topic in, one agent writes the brief, End closes the run. Open the Research step to see {{trigger.input}}.",
+        "createWithAi": false,
+        "status": "draft",
+        "trigger": {
+          "type": "manual",
+          "schedule": null,
+          "eventKey": null
+        },
+        "nodes": [
+          {
+            "id": "start",
+            "kind": "start",
+            "label": "Start",
+            "trigger": {
+              "type": "manual",
+              "schedule": null,
+              "eventKey": null
+            },
+            "instructions": "Run this when you have a topic. Type the subject in the run input, or leave it blank and the agent will infer from recent workspace work.",
+            "runMode": "auto",
+            "onFailure": "halt",
+            "timeoutSec": 60,
+            "position": {
+              "x": 80,
+              "y": 120
+            }
+          },
+          {
+            "id": "research",
+            "kind": "agent",
+            "label": "Write the brief",
+            "refId": "main",
+            "instructions": "Write a one-screen research brief.\nTopic: {{trigger.input}}\nIf the topic is empty, infer it from recent tasks, artifacts, and memory — and say what you assumed.\nSearch the web for the last 14 days. Deliver: 5 facts with sources, 2 implications for this team, 1 recommended next step.\nDo not invent citations. If a connector or search is unavailable, say so and still deliver the best brief you can.",
+            "runMode": "auto",
+            "onFailure": "halt",
+            "timeoutSec": 900,
+            "position": {
+              "x": 360,
+              "y": 120
+            }
+          },
+          {
+            "id": "end",
+            "kind": "end",
+            "label": "End",
+            "instructions": "",
+            "runMode": "auto",
+            "onFailure": "halt",
+            "timeoutSec": 60,
+            "position": {
+              "x": 640,
+              "y": 120
+            }
+          }
+        ],
+        "edges": [
+          {
+            "id": "e1",
+            "fromId": "start",
+            "toId": "research",
+            "label": "",
+            "conditionKind": "always",
+            "conditionValue": null,
+            "priority": 0
+          },
+          {
+            "id": "e2",
+            "fromId": "research",
+            "toId": "end",
+            "label": "",
+            "conditionKind": "always",
+            "conditionValue": null,
+            "priority": 1
+          }
+        ],
+        "createdBy": "human"
+      }
+    },
+    {
+      "id": "draft-and-approve",
+      "title": "Draft and approve",
+      "detail": "Draft a piece of writing, pause for a human, then file the approved version.",
+      "coverAspect": "3:4",
+      "kind": "workflow",
+      "toolIds": [],
+      "workflow": {
+        "title": "Draft and approve",
+        "objective": "Draft a piece of writing, pause for a human, then file the approved version.",
+        "description": "Teaches the approval gate. The second agent only runs after you approve, and it reads {{steps.draft.output}} from the first step.",
+        "createWithAi": false,
+        "status": "draft",
+        "trigger": {
+          "type": "manual",
+          "schedule": null,
+          "eventKey": null
+        },
+        "nodes": [
+          {
+            "id": "start",
+            "kind": "start",
+            "label": "Start",
+            "trigger": {
+              "type": "manual",
+              "schedule": null,
+              "eventKey": null
+            },
+            "instructions": "Describe what to draft in the run input (email, post, update, or one-pager).",
+            "runMode": "auto",
+            "onFailure": "halt",
+            "timeoutSec": 60,
+            "position": {
+              "x": 80,
+              "y": 120
+            }
+          },
+          {
+            "id": "draft",
+            "kind": "agent",
+            "label": "Write the draft",
+            "refId": "main",
+            "instructions": "Write the requested draft.\nRequest: {{trigger.input}}\nKeep it ready to send: clear subject or title, short body, one ask.\nIf the request is empty, draft a Friday update from the task board.",
+            "runMode": "auto",
+            "onFailure": "halt",
+            "timeoutSec": 900,
+            "position": {
+              "x": 360,
+              "y": 120
+            }
+          },
+          {
+            "id": "approve",
+            "kind": "human",
+            "label": "Approve the draft",
+            "instructions": "Read the draft from the previous step. Approve to file it, or reject with a note so the run stops.",
+            "runMode": "approval",
+            "onFailure": "halt",
+            "timeoutSec": 86400,
+            "position": {
+              "x": 640,
+              "y": 120
+            }
+          },
+          {
+            "id": "file",
+            "kind": "agent",
+            "label": "File the approved draft",
+            "refId": "main",
+            "instructions": "The human approved this draft:\n{{steps.draft.output}}\nSave it as a workspace artifact or doc if you can. Then summarize where it lives in 3 lines.\nDo not send email or publish unless the draft itself is already an internal note.",
+            "runMode": "auto",
+            "onFailure": "halt",
+            "timeoutSec": 900,
+            "position": {
+              "x": 920,
+              "y": 120
+            }
+          },
+          {
+            "id": "end",
+            "kind": "end",
+            "label": "End",
+            "instructions": "",
+            "runMode": "auto",
+            "onFailure": "halt",
+            "timeoutSec": 60,
+            "position": {
+              "x": 1200,
+              "y": 120
+            }
+          }
+        ],
+        "edges": [
+          {
+            "id": "e1",
+            "fromId": "start",
+            "toId": "draft",
+            "label": "",
+            "conditionKind": "always",
+            "conditionValue": null,
+            "priority": 0
+          },
+          {
+            "id": "e2",
+            "fromId": "draft",
+            "toId": "approve",
+            "label": "",
+            "conditionKind": "always",
+            "conditionValue": null,
+            "priority": 1
+          },
+          {
+            "id": "e3",
+            "fromId": "approve",
+            "toId": "file",
+            "label": "",
+            "conditionKind": "always",
+            "conditionValue": null,
+            "priority": 2
+          },
+          {
+            "id": "e4",
+            "fromId": "file",
+            "toId": "end",
+            "label": "",
+            "conditionKind": "always",
+            "conditionValue": null,
+            "priority": 3
+          }
+        ],
+        "createdBy": "human"
+      }
+    },
+    {
+      "id": "board-triage",
+      "title": "Board triage",
+      "detail": "Scan the task board, propose a plan, then apply it only after a human says go.",
+      "coverAspect": "16:9",
+      "kind": "workflow",
+      "toolIds": [],
+      "workflow": {
+        "title": "Board triage",
+        "objective": "Scan the task board, propose a plan, then apply it only after a human says go.",
+        "description": "A real operating loop: agent reads the board, you approve the plan, then the agent applies it.",
+        "createWithAi": false,
+        "status": "draft",
+        "trigger": {
+          "type": "manual",
+          "schedule": null,
+          "eventKey": null
+        },
+        "nodes": [
+          {
+            "id": "start",
+            "kind": "start",
+            "label": "Start",
+            "trigger": {
+              "type": "manual",
+              "schedule": null,
+              "eventKey": null
+            },
+            "instructions": "Run anytime the board feels noisy. Optional input: a project or owner to focus on.",
+            "runMode": "auto",
+            "onFailure": "halt",
+            "timeoutSec": 60,
+            "position": {
+              "x": 80,
+              "y": 120
+            }
+          },
+          {
+            "id": "scan",
+            "kind": "agent",
+            "label": "Propose the plan",
+            "refId": "main",
+            "instructions": "Scan the task board. Focus: {{trigger.input}}\nList: overdue, blocked, waiting on a human, and unassigned work that should move this week.\nPropose at most 6 updates (status, owner, or priority) and at most 2 new tasks.\nDo not apply changes yet. End with a short plan the human can approve.",
+            "runMode": "auto",
+            "onFailure": "halt",
+            "timeoutSec": 900,
+            "position": {
+              "x": 360,
+              "y": 120
+            }
+          },
+          {
+            "id": "approve",
+            "kind": "human",
+            "label": "Approve the plan",
+            "instructions": "Approve to let the next step apply the plan. Reject to stop with no board changes.",
+            "runMode": "approval",
+            "onFailure": "halt",
+            "timeoutSec": 86400,
+            "position": {
+              "x": 640,
+              "y": 120
+            }
+          },
+          {
+            "id": "apply",
+            "kind": "agent",
+            "label": "Apply approved updates",
+            "refId": "main",
+            "instructions": "Apply only the plan the human approved:\n{{steps.scan.output}}\nUpdate or create tasks to match that plan. Do not add extra work. If something no longer applies, skip it and say so.",
+            "runMode": "auto",
+            "onFailure": "halt",
+            "timeoutSec": 900,
+            "position": {
+              "x": 920,
+              "y": 120
+            }
+          },
+          {
+            "id": "end",
+            "kind": "end",
+            "label": "End",
+            "instructions": "",
+            "runMode": "auto",
+            "onFailure": "halt",
+            "timeoutSec": 60,
+            "position": {
+              "x": 1200,
+              "y": 120
+            }
+          }
+        ],
+        "edges": [
+          {
+            "id": "e1",
+            "fromId": "start",
+            "toId": "scan",
+            "label": "",
+            "conditionKind": "always",
+            "conditionValue": null,
+            "priority": 0
+          },
+          {
+            "id": "e2",
+            "fromId": "scan",
+            "toId": "approve",
+            "label": "",
+            "conditionKind": "always",
+            "conditionValue": null,
+            "priority": 1
+          },
+          {
+            "id": "e3",
+            "fromId": "approve",
+            "toId": "apply",
+            "label": "",
+            "conditionKind": "always",
+            "conditionValue": null,
+            "priority": 2
+          },
+          {
+            "id": "e4",
+            "fromId": "apply",
+            "toId": "end",
+            "label": "",
+            "conditionKind": "always",
+            "conditionValue": null,
+            "priority": 3
+          }
+        ],
+        "createdBy": "human"
+      }
+    },
+    {
+      "id": "inbox-to-tasks",
+      "title": "Inbox to tasks",
+      "detail": "Turn inbox threads that are real work into tasks — after a human checks the list.",
+      "coverAspect": "4:3",
+      "kind": "workflow",
+      "toolIds": [],
+      "workflow": {
+        "title": "Inbox to tasks",
+        "objective": "Turn inbox threads that are real work into tasks — after a human checks the list.",
+        "description": "Uses Gmail when connected. If it is not, the agent says so and stops cleanly.",
+        "createWithAi": false,
+        "status": "draft",
+        "trigger": {
+          "type": "manual",
+          "schedule": null,
+          "eventKey": null
+        },
+        "nodes": [
+          {
+            "id": "start",
+            "kind": "start",
+            "label": "Start",
+            "trigger": {
+              "type": "manual",
+              "schedule": null,
+              "eventKey": null
+            },
+            "instructions": "Optional input: a sender, label, or topic to prioritize.",
+            "runMode": "auto",
+            "onFailure": "halt",
+            "timeoutSec": 60,
+            "position": {
+              "x": 80,
+              "y": 120
+            }
+          },
+          {
+            "id": "triage",
+            "kind": "agent",
+            "label": "Triage the inbox",
+            "refId": "main",
+            "instructions": "Triage the connected inbox (Gmail if connected). Focus: {{trigger.input}}\nList up to 8 threads that are real work: sender, subject, why it matters, suggested task title.\nIgnore promotions, social, and receipts. Draft replies in the report only — do not send mail.\nIf Gmail is not connected, say so in one line and stop. If the inbox is clean, say HEARTBEAT_OK.",
+            "runMode": "auto",
+            "onFailure": "halt",
+            "timeoutSec": 900,
+            "position": {
+              "x": 360,
+              "y": 120
+            }
+          },
+          {
+            "id": "approve",
+            "kind": "human",
+            "label": "Approve new tasks",
+            "instructions": "Approve to create tasks from the list. Reject to leave the board unchanged.",
+            "runMode": "approval",
+            "onFailure": "halt",
+            "timeoutSec": 86400,
+            "position": {
+              "x": 640,
+              "y": 120
+            }
+          },
+          {
+            "id": "create",
+            "kind": "agent",
+            "label": "Create the tasks",
+            "refId": "main",
+            "instructions": "Create tasks only for the threads in this triage:\n{{steps.triage.output}}\nOne task per thread. Skip anything marked ignore or HEARTBEAT_OK. Do not send email.",
+            "runMode": "auto",
+            "onFailure": "halt",
+            "timeoutSec": 900,
+            "position": {
+              "x": 920,
+              "y": 120
+            }
+          },
+          {
+            "id": "end",
+            "kind": "end",
+            "label": "End",
+            "instructions": "",
+            "runMode": "auto",
+            "onFailure": "halt",
+            "timeoutSec": 60,
+            "position": {
+              "x": 1200,
+              "y": 120
+            }
+          }
+        ],
+        "edges": [
+          {
+            "id": "e1",
+            "fromId": "start",
+            "toId": "triage",
+            "label": "",
+            "conditionKind": "always",
+            "conditionValue": null,
+            "priority": 0
+          },
+          {
+            "id": "e2",
+            "fromId": "triage",
+            "toId": "approve",
+            "label": "",
+            "conditionKind": "always",
+            "conditionValue": null,
+            "priority": 1
+          },
+          {
+            "id": "e3",
+            "fromId": "approve",
+            "toId": "create",
+            "label": "",
+            "conditionKind": "always",
+            "conditionValue": null,
+            "priority": 2
+          },
+          {
+            "id": "e4",
+            "fromId": "create",
+            "toId": "end",
+            "label": "",
+            "conditionKind": "always",
+            "conditionValue": null,
+            "priority": 3
+          }
+        ],
+        "createdBy": "human"
+      }
+    },
+    {
+      "id": "weekly-ops-review",
+      "title": "Weekly ops review",
+      "detail": "Every Monday, gather the week that just happened and write an ops digest.",
+      "coverAspect": "16:9",
+      "kind": "workflow",
+      "toolIds": [],
+      "workflow": {
+        "title": "Weekly ops review",
+        "objective": "Every Monday, gather the week that just happened and write an ops digest.",
+        "description": "A scheduled workflow — more than one step, unlike a single scheduled job. Trigger is Mondays at 9:00. Keep it draft until you are ready.",
+        "createWithAi": false,
+        "status": "draft",
+        "trigger": {
+          "type": "cron",
+          "schedule": "0 9 * * 1",
+          "eventKey": null
+        },
+        "nodes": [
+          {
+            "id": "start",
+            "kind": "start",
+            "label": "Start",
+            "trigger": {
+              "type": "cron",
+              "schedule": "0 9 * * 1",
+              "eventKey": null
+            },
+            "instructions": "Fires Mondays at 9:00 in the workspace timezone once you set the workflow to Active.",
+            "runMode": "auto",
+            "onFailure": "halt",
+            "timeoutSec": 60,
+            "position": {
+              "x": 80,
+              "y": 120
+            }
+          },
+          {
+            "id": "gather",
+            "kind": "agent",
+            "label": "Gather the week",
+            "refId": "main",
+            "instructions": "Collect last week's signal from the task board, calendar, and inbox if connected.\nCover: shipped, blocked, slipped, and anything waiting on a human.\nKeep it factual. Do not create tasks yet.",
+            "runMode": "auto",
+            "onFailure": "halt",
+            "timeoutSec": 900,
+            "position": {
+              "x": 360,
+              "y": 120
+            }
+          },
+          {
+            "id": "digest",
+            "kind": "agent",
+            "label": "Write the digest",
+            "refId": "main",
+            "instructions": "Turn this gather into Friday-to-Monday ops digest:\n{{steps.gather.output}}\nOne screen: what shipped, what is stuck, customer/inbox themes, and Monday's first three priorities.\nCreate tasks only for priorities that are not already on the board.",
+            "runMode": "auto",
+            "onFailure": "halt",
+            "timeoutSec": 900,
+            "position": {
+              "x": 640,
+              "y": 120
+            }
+          },
+          {
+            "id": "end",
+            "kind": "end",
+            "label": "End",
+            "instructions": "",
+            "runMode": "auto",
+            "onFailure": "halt",
+            "timeoutSec": 60,
+            "position": {
+              "x": 920,
+              "y": 120
+            }
+          }
+        ],
+        "edges": [
+          {
+            "id": "e1",
+            "fromId": "start",
+            "toId": "gather",
+            "label": "",
+            "conditionKind": "always",
+            "conditionValue": null,
+            "priority": 0
+          },
+          {
+            "id": "e2",
+            "fromId": "gather",
+            "toId": "digest",
+            "label": "",
+            "conditionKind": "always",
+            "conditionValue": null,
+            "priority": 1
+          },
+          {
+            "id": "e3",
+            "fromId": "digest",
+            "toId": "end",
+            "label": "",
+            "conditionKind": "always",
+            "conditionValue": null,
+            "priority": 2
+          }
+        ],
+        "createdBy": "human"
+      }
+    },
+    {
+      "id": "hot-lead-route",
+      "title": "Hot lead route",
+      "detail": "Qualify a lead and take the hot path or the nurture path.",
+      "coverAspect": "3:4",
+      "kind": "workflow",
+      "toolIds": [],
+      "workflow": {
+        "title": "Hot lead route",
+        "objective": "Qualify a lead and take the hot path or the nurture path.",
+        "description": "Teaches conditional routes. The qualify step must include ROUTE:HOT or ROUTE:NURTURE so the graph can branch.",
+        "createWithAi": false,
+        "status": "draft",
+        "trigger": {
+          "type": "manual",
+          "schedule": null,
+          "eventKey": null
+        },
+        "nodes": [
+          {
+            "id": "start",
+            "kind": "start",
+            "label": "Start",
+            "trigger": {
+              "type": "manual",
+              "schedule": null,
+              "eventKey": null
+            },
+            "instructions": "Paste the lead: name, company, note, or email. The next step will label a route.",
+            "runMode": "auto",
+            "onFailure": "halt",
+            "timeoutSec": 60,
+            "position": {
+              "x": 80,
+              "y": 120
+            }
+          },
+          {
+            "id": "qualify",
+            "kind": "agent",
+            "label": "Qualify the lead",
+            "refId": "main",
+            "instructions": "Qualify this lead:\n{{trigger.input}}\nUse public search, CRM, Sheets, or email if connected. Do not invent deal values.\nWrite a 6-line scorecard, then end with exactly one of these lines:\nROUTE:HOT\nROUTE:NURTURE\nUse HOT only if they asked for a meeting, pricing, or a same-week decision.",
+            "runMode": "auto",
+            "onFailure": "halt",
+            "timeoutSec": 900,
+            "position": {
+              "x": 360,
+              "y": 120
+            }
+          },
+          {
+            "id": "hot",
+            "kind": "agent",
+            "label": "Prepare the hot handoff",
+            "refId": "main",
+            "instructions": "This lead is hot:\n{{steps.qualify.output}}\nWrite a same-day outreach draft and create one high-priority follow-up task with a clear owner if you can.\nDo not send the message.",
+            "runMode": "auto",
+            "onFailure": "halt",
+            "timeoutSec": 900,
+            "position": {
+              "x": 640,
+              "y": -80
+            }
+          },
+          {
+            "id": "nurture",
+            "kind": "agent",
+            "label": "Queue nurture",
+            "refId": "main",
+            "instructions": "This lead is not hot:\n{{steps.qualify.output}}\nWrite a short nurture note and create at most one low-priority follow-up task for next week. Do not send mail.",
+            "runMode": "auto",
+            "onFailure": "halt",
+            "timeoutSec": 900,
+            "position": {
+              "x": 640,
+              "y": 320
+            }
+          },
+          {
+            "id": "end",
+            "kind": "end",
+            "label": "End",
+            "instructions": "",
+            "runMode": "auto",
+            "onFailure": "halt",
+            "timeoutSec": 60,
+            "position": {
+              "x": 920,
+              "y": 120
+            }
+          }
+        ],
+        "edges": [
+          {
+            "id": "e1",
+            "fromId": "start",
+            "toId": "qualify",
+            "label": "",
+            "conditionKind": "always",
+            "conditionValue": null,
+            "priority": 0
+          },
+          {
+            "id": "e-hot",
+            "fromId": "qualify",
+            "toId": "hot",
+            "label": "Hot",
+            "conditionKind": "output_contains",
+            "conditionValue": "ROUTE:HOT",
+            "priority": 0
+          },
+          {
+            "id": "e-nurture",
+            "fromId": "qualify",
+            "toId": "nurture",
+            "label": "Nurture",
+            "conditionKind": "output_contains",
+            "conditionValue": "ROUTE:NURTURE",
+            "priority": 1
+          },
+          {
+            "id": "e-hot-end",
+            "fromId": "hot",
+            "toId": "end",
+            "label": "",
+            "conditionKind": "always",
+            "conditionValue": null,
+            "priority": 2
+          },
+          {
+            "id": "e-nurture-end",
+            "fromId": "nurture",
+            "toId": "end",
+            "label": "",
+            "conditionKind": "always",
+            "conditionValue": null,
+            "priority": 3
+          }
+        ],
+        "createdBy": "human"
+      }
+    },
+    {
+      "id": "meeting-follow-up",
+      "title": "Meeting follow-up",
+      "detail": "Turn meeting notes into owners, drafts, and tasks after you approve the list.",
+      "coverAspect": "4:3",
+      "kind": "workflow",
+      "toolIds": [],
+      "workflow": {
+        "title": "Meeting follow-up",
+        "objective": "Turn meeting notes into owners, drafts, and tasks after you approve the list.",
+        "description": "Paste notes or leave the input empty to use today's calendar. Approval keeps the agent from creating noisy tasks.",
+        "createWithAi": false,
+        "status": "draft",
+        "trigger": {
+          "type": "manual",
+          "schedule": null,
+          "eventKey": null
+        },
+        "nodes": [
+          {
+            "id": "start",
+            "kind": "start",
+            "label": "Start",
+            "trigger": {
+              "type": "manual",
+              "schedule": null,
+              "eventKey": null
+            },
+            "instructions": "Paste notes or a transcript. If empty, the agent uses today's calendar.",
+            "runMode": "auto",
+            "onFailure": "halt",
+            "timeoutSec": 60,
+            "position": {
+              "x": 80,
+              "y": 120
+            }
+          },
+          {
+            "id": "extract",
+            "kind": "agent",
+            "label": "Extract actions",
+            "refId": "main",
+            "instructions": "Extract follow-ups from:\n{{trigger.input}}\nIf the input is empty, use today's meetings from the calendar if connected.\nList decisions, owners, due dates, and draft a short recap. Do not create tasks yet.",
+            "runMode": "auto",
+            "onFailure": "halt",
+            "timeoutSec": 900,
+            "position": {
+              "x": 360,
+              "y": 120
+            }
+          },
+          {
+            "id": "approve",
+            "kind": "human",
+            "label": "Approve follow-ups",
+            "instructions": "Approve to create the tasks and keep the recap. Reject to stop.",
+            "runMode": "approval",
+            "onFailure": "halt",
+            "timeoutSec": 86400,
+            "position": {
+              "x": 640,
+              "y": 120
+            }
+          },
+          {
+            "id": "apply",
+            "kind": "agent",
+            "label": "Create the follow-ups",
+            "refId": "main",
+            "instructions": "Create tasks from the approved list only:\n{{steps.extract.output}}\nOne task per action. Keep titles short. Do not email attendees unless the notes already asked you to draft (not send) a recap.",
+            "runMode": "auto",
+            "onFailure": "halt",
+            "timeoutSec": 900,
+            "position": {
+              "x": 920,
+              "y": 120
+            }
+          },
+          {
+            "id": "end",
+            "kind": "end",
+            "label": "End",
+            "instructions": "",
+            "runMode": "auto",
+            "onFailure": "halt",
+            "timeoutSec": 60,
+            "position": {
+              "x": 1200,
+              "y": 120
+            }
+          }
+        ],
+        "edges": [
+          {
+            "id": "e1",
+            "fromId": "start",
+            "toId": "extract",
+            "label": "",
+            "conditionKind": "always",
+            "conditionValue": null,
+            "priority": 0
+          },
+          {
+            "id": "e2",
+            "fromId": "extract",
+            "toId": "approve",
+            "label": "",
+            "conditionKind": "always",
+            "conditionValue": null,
+            "priority": 1
+          },
+          {
+            "id": "e3",
+            "fromId": "approve",
+            "toId": "apply",
+            "label": "",
+            "conditionKind": "always",
+            "conditionValue": null,
+            "priority": 2
+          },
+          {
+            "id": "e4",
+            "fromId": "apply",
+            "toId": "end",
+            "label": "",
+            "conditionKind": "always",
+            "conditionValue": null,
+            "priority": 3
+          }
+        ],
+        "createdBy": "human"
+      }
+    },
+    {
+      "id": "customer-reply",
+      "title": "Customer reply",
+      "detail": "Draft a customer reply and wait for a human before anything is sent.",
+      "coverAspect": "1:1",
+      "kind": "workflow",
+      "toolIds": [],
+      "workflow": {
+        "title": "Customer reply",
+        "objective": "Draft a customer reply and wait for a human before anything is sent.",
+        "description": "The agent never sends. You approve the draft; the last step only files it.",
+        "createWithAi": false,
+        "status": "draft",
+        "trigger": {
+          "type": "manual",
+          "schedule": null,
+          "eventKey": null
+        },
+        "nodes": [
+          {
+            "id": "start",
+            "kind": "start",
+            "label": "Start",
+            "trigger": {
+              "type": "manual",
+              "schedule": null,
+              "eventKey": null
+            },
+            "instructions": "Paste the customer message, or a thread summary.",
+            "runMode": "auto",
+            "onFailure": "halt",
+            "timeoutSec": 60,
+            "position": {
+              "x": 80,
+              "y": 120
+            }
+          },
+          {
+            "id": "draft",
+            "kind": "agent",
+            "label": "Draft the reply",
+            "refId": "main",
+            "instructions": "Draft a reply to:\n{{trigger.input}}\nIf Gmail is connected and the input is a thread hint, pull the latest messages first.\nTone: clear, human, no filler. Include a subject line and the reply body. Do not send.",
+            "runMode": "auto",
+            "onFailure": "halt",
+            "timeoutSec": 900,
+            "position": {
+              "x": 360,
+              "y": 120
+            }
+          },
+          {
+            "id": "approve",
+            "kind": "human",
+            "label": "Approve the reply",
+            "instructions": "Approve to file the draft. Reject to stop. Nothing is sent automatically.",
+            "runMode": "approval",
+            "onFailure": "halt",
+            "timeoutSec": 86400,
+            "position": {
+              "x": 640,
+              "y": 120
+            }
+          },
+          {
+            "id": "file",
+            "kind": "agent",
+            "label": "File the draft",
+            "refId": "main",
+            "instructions": "File this approved reply as an artifact or Gmail draft if that connector is connected:\n{{steps.draft.output}}\nDo not send. Say where the draft now lives.",
+            "runMode": "auto",
+            "onFailure": "halt",
+            "timeoutSec": 900,
+            "position": {
+              "x": 920,
+              "y": 120
+            }
+          },
+          {
+            "id": "end",
+            "kind": "end",
+            "label": "End",
+            "instructions": "",
+            "runMode": "auto",
+            "onFailure": "halt",
+            "timeoutSec": 60,
+            "position": {
+              "x": 1200,
+              "y": 120
+            }
+          }
+        ],
+        "edges": [
+          {
+            "id": "e1",
+            "fromId": "start",
+            "toId": "draft",
+            "label": "",
+            "conditionKind": "always",
+            "conditionValue": null,
+            "priority": 0
+          },
+          {
+            "id": "e2",
+            "fromId": "draft",
+            "toId": "approve",
+            "label": "",
+            "conditionKind": "always",
+            "conditionValue": null,
+            "priority": 1
+          },
+          {
+            "id": "e3",
+            "fromId": "approve",
+            "toId": "file",
+            "label": "",
+            "conditionKind": "always",
+            "conditionValue": null,
+            "priority": 2
+          },
+          {
+            "id": "e4",
+            "fromId": "file",
+            "toId": "end",
+            "label": "",
+            "conditionKind": "always",
+            "conditionValue": null,
+            "priority": 3
+          }
+        ],
+        "createdBy": "human"
+      }
+    },
+    {
+      "id": "incident-escalate",
+      "title": "Incident escalate",
+      "detail": "Triage an incident and either close it or pause for a human.",
+      "coverAspect": "16:9",
+      "kind": "workflow",
+      "toolIds": [],
+      "workflow": {
+        "title": "Incident escalate",
+        "objective": "Triage an incident and either close it or pause for a human.",
+        "description": "Another branch lesson. The triage step must include ROUTE:ESCALATE or ROUTE:RESOLVED.",
+        "createWithAi": false,
+        "status": "draft",
+        "trigger": {
+          "type": "manual",
+          "schedule": null,
+          "eventKey": null
+        },
+        "nodes": [
+          {
+            "id": "start",
+            "kind": "start",
+            "label": "Start",
+            "trigger": {
+              "type": "manual",
+              "schedule": null,
+              "eventKey": null
+            },
+            "instructions": "Paste the incident: error, customer report, or outage note.",
+            "runMode": "auto",
+            "onFailure": "halt",
+            "timeoutSec": 60,
+            "position": {
+              "x": 80,
+              "y": 120
+            }
+          },
+          {
+            "id": "triage",
+            "kind": "agent",
+            "label": "Triage the incident",
+            "refId": "main",
+            "instructions": "Triage this incident:\n{{trigger.input}}\nCheck recent tasks, artifacts, and any connected logs or inbox threads.\nWrite: impact, likely cause, what we already know, and what a human would need.\nEnd with exactly one line: ROUTE:ESCALATE or ROUTE:RESOLVED.\nEscalate if customers are blocked, data may be wrong, or you cannot verify a fix.",
+            "runMode": "auto",
+            "onFailure": "halt",
+            "timeoutSec": 900,
+            "position": {
+              "x": 360,
+              "y": 120
+            }
+          },
+          {
+            "id": "escalate",
+            "kind": "human",
+            "label": "Human takeover",
+            "instructions": "The agent could not close this. Read the triage, then approve after you have a next step — or reject to stop.",
+            "runMode": "approval",
+            "onFailure": "halt",
+            "timeoutSec": 86400,
+            "position": {
+              "x": 640,
+              "y": -80
+            }
+          },
+          {
+            "id": "close",
+            "kind": "agent",
+            "label": "Write the close note",
+            "refId": "main",
+            "instructions": "This incident looks resolved:\n{{steps.triage.output}}\nWrite a 5-line close note and create a task only if leftover cleanup is real work.",
+            "runMode": "auto",
+            "onFailure": "halt",
+            "timeoutSec": 900,
+            "position": {
+              "x": 640,
+              "y": 320
+            }
+          },
+          {
+            "id": "end",
+            "kind": "end",
+            "label": "End",
+            "instructions": "",
+            "runMode": "auto",
+            "onFailure": "halt",
+            "timeoutSec": 60,
+            "position": {
+              "x": 920,
+              "y": 120
+            }
+          }
+        ],
+        "edges": [
+          {
+            "id": "e1",
+            "fromId": "start",
+            "toId": "triage",
+            "label": "",
+            "conditionKind": "always",
+            "conditionValue": null,
+            "priority": 0
+          },
+          {
+            "id": "e-esc",
+            "fromId": "triage",
+            "toId": "escalate",
+            "label": "Escalate",
+            "conditionKind": "output_contains",
+            "conditionValue": "ROUTE:ESCALATE",
+            "priority": 0
+          },
+          {
+            "id": "e-ok",
+            "fromId": "triage",
+            "toId": "close",
+            "label": "Resolved",
+            "conditionKind": "output_contains",
+            "conditionValue": "ROUTE:RESOLVED",
+            "priority": 1
+          },
+          {
+            "id": "e-esc-end",
+            "fromId": "escalate",
+            "toId": "end",
+            "label": "",
+            "conditionKind": "always",
+            "conditionValue": null,
+            "priority": 2
+          },
+          {
+            "id": "e-ok-end",
+            "fromId": "close",
+            "toId": "end",
+            "label": "",
+            "conditionKind": "always",
+            "conditionValue": null,
+            "priority": 3
+          }
+        ],
+        "createdBy": "human"
+      }
+    },
+    {
+      "id": "content-sprint",
+      "title": "Content sprint",
+      "detail": "Plan a week's content, get approval, then put the pieces on the board.",
+      "coverAspect": "4:3",
+      "kind": "workflow",
+      "toolIds": [],
+      "workflow": {
+        "title": "Content sprint",
+        "objective": "Plan a week's content, get approval, then put the pieces on the board.",
+        "description": "A campaign loop: plan → approve → create tasks. Reuse in-progress work before inventing new ideas.",
+        "createWithAi": false,
+        "status": "draft",
+        "trigger": {
+          "type": "manual",
+          "schedule": null,
+          "eventKey": null
+        },
+        "nodes": [
+          {
+            "id": "start",
+            "kind": "start",
+            "label": "Start",
+            "trigger": {
+              "type": "manual",
+              "schedule": null,
+              "eventKey": null
+            },
+            "instructions": "Optional input: audience, campaign, or channel to focus on.",
+            "runMode": "auto",
+            "onFailure": "halt",
+            "timeoutSec": 60,
+            "position": {
+              "x": 80,
+              "y": 120
+            }
+          },
+          {
+            "id": "plan",
+            "kind": "agent",
+            "label": "Plan the week",
+            "refId": "main",
+            "instructions": "Plan 3–5 content pieces for the next 7 days.\nFocus: {{trigger.input}}\nLook at existing artifacts, drafts, and the board first. Reuse work in progress.\nFor each piece: format, audience, hook, and who should ship it. Do not create tasks yet.",
+            "runMode": "auto",
+            "onFailure": "halt",
+            "timeoutSec": 900,
+            "position": {
+              "x": 360,
+              "y": 120
+            }
+          },
+          {
+            "id": "approve",
+            "kind": "human",
+            "label": "Approve the slate",
+            "instructions": "Approve to put the slate on the board. Reject to stop with no new tasks.",
+            "runMode": "approval",
+            "onFailure": "halt",
+            "timeoutSec": 86400,
+            "position": {
+              "x": 640,
+              "y": 120
+            }
+          },
+          {
+            "id": "board",
+            "kind": "agent",
+            "label": "Create the slate",
+            "refId": "main",
+            "instructions": "Create tasks for the approved slate only:\n{{steps.plan.output}}\nSkip pieces that already exist on the board. Keep titles concrete.",
+            "runMode": "auto",
+            "onFailure": "halt",
+            "timeoutSec": 900,
+            "position": {
+              "x": 920,
+              "y": 120
+            }
+          },
+          {
+            "id": "end",
+            "kind": "end",
+            "label": "End",
+            "instructions": "",
+            "runMode": "auto",
+            "onFailure": "halt",
+            "timeoutSec": 60,
+            "position": {
+              "x": 1200,
+              "y": 120
+            }
+          }
+        ],
+        "edges": [
+          {
+            "id": "e1",
+            "fromId": "start",
+            "toId": "plan",
+            "label": "",
+            "conditionKind": "always",
+            "conditionValue": null,
+            "priority": 0
+          },
+          {
+            "id": "e2",
+            "fromId": "plan",
+            "toId": "approve",
+            "label": "",
+            "conditionKind": "always",
+            "conditionValue": null,
+            "priority": 1
+          },
+          {
+            "id": "e3",
+            "fromId": "approve",
+            "toId": "board",
+            "label": "",
+            "conditionKind": "always",
+            "conditionValue": null,
+            "priority": 2
+          },
+          {
+            "id": "e4",
+            "fromId": "board",
+            "toId": "end",
+            "label": "",
+            "conditionKind": "always",
+            "conditionValue": null,
+            "priority": 3
+          }
+        ],
+        "createdBy": "human"
+      }
+    }
+  ]
+}

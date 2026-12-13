@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<plist version="1.0"><dict>
+<key>CFBundleIdentifier</key><string>com.smartaiteam.DesktopKit</string>
+<key>CFBundleExecutable</key><string>DesktopKit</string>
+<key>CFBundlePackageType</key><string>BNDL</string>
+<key>CFBundleVersion</key><string>1</string>
+<key>NSPrincipalClass</key><string>SATMacDesktopController</string>
+</dict></plist>
