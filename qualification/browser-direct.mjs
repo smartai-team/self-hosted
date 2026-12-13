@@ -104,6 +104,11 @@ try {
   assert.equal(round, 3);
   await page.goto(origin + "/dashboard");
   await page.getByRole("button", {name: /UTC, 90 tokens/}).waitFor();
+  const toggle=page.locator('section[aria-label="Tokens per day"] summary');
+  await toggle.click();
+  assert.equal(await page.getByRole("button", {name:/UTC, 90 tokens/}).count(),0);
+  await toggle.click();
+  await page.getByRole("button", {name:/UTC, 90 tokens/}).waitFor();
   const primary = await page.locator("#navigation a").evaluateAll(links => links.slice(0,9).map(a => a.getAttribute("aria-label")));
   assert.deepEqual(primary, ["Dashboard","Agents","Chat","Tasks","Factories","Build","Imagine","Artifacts","Automations"]);
   console.log(

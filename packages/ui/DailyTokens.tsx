@@ -19,12 +19,19 @@ export function DailyTokens({ series, days = 7, end = Date.now() }: { series?: D
   const focus = points.find(p => p.key === selected);
   const total = points.reduce((n, p) => n + (p.value ?? 0), 0);
   return <section aria-label="Tokens per day" className="min-w-0 shrink-0">
-    <div className="flex flex-wrap items-baseline justify-between gap-2">
-      <h3 className="text-base font-semibold" style={{fontFamily:"system-ui, sans-serif"}}>Tokens per day</h3>
-      <span className="text-sm tabular-nums text-[color:var(--atelier-text-muted)]" aria-live="polite">
+    <details open className="group/tokens">
+    <summary className="flex cursor-pointer list-none items-center gap-2 py-3 text-base font-semibold sm:gap-3 [&::-webkit-details-marker]:hidden">
+      <svg aria-hidden="true" width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" className="shrink-0">
+        <path d="M4 19v-6m5 6V5m5 14V9m5 10V3"/>
+      </svg>
+      <span className="mr-auto">Tokens per day</span>
+      <span className="text-right text-xs font-normal tabular-nums sm:text-sm text-[color:var(--atelier-text-muted)]" aria-live="polite">
         {focus ? label.format(focus.date) + " · " + (focus.value?.toLocaleString() ?? "No report") : compact.format(total) + " reported"}
       </span>
-    </div>
+      <svg aria-hidden="true" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className="shrink-0 group-open/tokens:rotate-180">
+        <path d="m6 9 6 6 6-6"/>
+      </svg>
+    </summary>
     <div className="mt-3 flex items-end" style={{height:72}} onMouseLeave={() => select(undefined)}>
       {points.map((p, index) => <button type="button" key={p.key}
         tabIndex={index === 0 ? 0 : -1}
@@ -45,5 +52,6 @@ export function DailyTokens({ series, days = 7, end = Date.now() }: { series?: D
     <div className="mt-2 flex justify-between text-xs text-[color:var(--atelier-text-muted)]">
       <span>{label.format(points[0].date)}</span><span>UTC</span><span>{label.format(points[days-1].date)}</span>
     </div>
+    </details>
   </section>;
 }
