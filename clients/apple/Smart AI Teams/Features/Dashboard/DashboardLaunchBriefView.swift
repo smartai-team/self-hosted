@@ -662,9 +662,19 @@ private struct DashboardTaskRow: View {
                     .fill(isDone ? p.success.opacity(justCompleted ? 0.28 : 0.15) : p.primarySoft.opacity(0.65))
                     .frame(width: 34, height: 34)
                     .overlay {
+                        #if targetEnvironment(macCatalyst)
+                        let review = task.status == "review" || task.status == "needs_approval"
+                        let blocked = task.status == "blocked"
+                        let icon = isDone ? "checkmark" : blocked ? "minus.octagon" : review ? "eye" : task.status == "in_progress" ? "waveform.path.ecg" : "list.bullet"
+                        Image(systemName: icon)
+                            .font(.body.weight(.semibold))
+                            .foregroundStyle(isDone ? p.success : blocked ? p.danger : review ? Color.orange : p.primaryStrong)
+                            .accessibilityHidden(true)
+                        #else
                         Image(systemName: isDone ? "checkmark" : "circle.dashed")
                             .font(.caption.weight(.bold))
                             .foregroundStyle(isDone ? p.success : p.primaryStrong)
+                        #endif
                     }
                 VStack(alignment: .leading, spacing: 4) {
                     HStack(spacing: 6) {
@@ -802,6 +812,7 @@ private struct DashboardArtifactCard: View {
 
 #if targetEnvironment(macCatalyst)
 private struct DailyTokenChart: View {
+    @State private var expanded = true
     let series: [AnalyticsSeriesDay]
     let range: DashboardDateRange
     @State private var selected: Date?
@@ -826,9 +837,17 @@ private struct DailyTokenChart: View {
             return Point(id: date, count: count)
         }
         if !points.isEmpty {
-            VStack(alignment: .leading, spacing: 10) {
+            DisclosureGroup(isExpanded: $expanded) {
+                Chart(points) { point in
+                    BarMark(x: .value("Day", point.id, unit: .day), y: .value("Tokens", point.count))
+                        .cornerRadius(3)
+                }
+                .chartXScale(domain: start...end.addingTimeInterval(86400))
+                .chartXSelection(value: $selected)
+                .frame(height: 100)
+            } label: {
                 HStack {
-                    Text("Tokens per day").font(.headline)
+                    Label("Tokens per day", systemImage: "chart.bar.fill").font(.headline)
                     Spacer()
                     if let selected, let point = points.first(where: { calendar.isDate($0.id, inSameDayAs: selected) }) {
                         Text(point.id, format: .dateTime.month().day())
@@ -837,13 +856,6 @@ private struct DailyTokenChart: View {
                         Text(points.map(\.count).reduce(0, +).formatted() + " reported · UTC")
                     }
                 }
-                Chart(points) { point in
-                    BarMark(x: .value("Day", point.id, unit: .day), y: .value("Tokens", point.count))
-                        .cornerRadius(3)
-                }
-                .chartXScale(domain: start...end.addingTimeInterval(86400))
-                .chartXSelection(value: $selected)
-                .frame(height: 100)
             }
             .environment(\.timeZone, calendar.timeZone)
         }

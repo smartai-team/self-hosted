@@ -1,3 +1,4 @@
+import { TaskActivityIcon } from "./TaskActivityIcon"
 import { DailyTokens } from "./DailyTokens"
 import { useEffect, useRef, useState } from "react"
 import { DISPLAY_COLUMNS } from "./lib/taskBoardDisplayColumns"
@@ -26,7 +27,7 @@ function Tickets({group,items,close}:{group:typeof groups[number];items:Entry[];
       const list=items.filter(t=>t.status===status)
       return list.length>0 && <div key={status}>
         {group.statuses.length>1 && <h3>{DISPLAY_COLUMNS.find(c=>c.displayKey===status)?.label}</h3>}
-        {list.map(t=><a className="sat-row" key={t.id} href={ticket(t)}>{t.name}</a>)}
+        {list.map(t=><a className="sat-row" key={t.id} href={ticket(t)}><span className="flex items-center gap-3"><TaskActivityIcon status={t.status}/>{t.name}</span></a>)}
       </div>
     })}
   </dialog>
