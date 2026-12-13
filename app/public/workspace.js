@@ -3,6 +3,7 @@ import { showBuild } from "./build.js";
 const $ = (id) => document.getElementById(id);
 const memory=setupMemory(api);
 let state;
+let showHistory = false;
 let monitoring;
 let displayRequest = 0;
 let restartChoice;
@@ -110,7 +111,7 @@ $("confirm-restart").onclick = async () => {
   }
 };
 async function load() {
-  state = await api(route === "build" ? "/api/workspace?feature=build" : "/api/workspace");
+  state = await api(["build","imagine"].includes(route) ? "/api/workspace?feature="+route : "/api/workspace");
   listRestarts();
   const setup = !state.runtime || (state.runtime==="lightweight"&&!state.direct.models.some(m=>m.id===state.modelId&&m.configured)) || location.pathname === "/settings";
   $("setup").hidden = !setup;
@@ -156,9 +157,21 @@ async function load() {
   if(state.runtime==="lightweight"&&state.modelId)await memory.refresh();
   updateActionControl();
   $("active").textContent = state.runtime==="lightweight" ? state.modelId||state.direct.initial : runtimeName(state.runtime);
+  showRuns();
+}
+function showRuns() {
+  if (route === "imagine") {
+    $("imagine-tabs").hidden = false;
+    $("composer-tab").setAttribute("aria-pressed",String(!showHistory));
+    $("history-tab").setAttribute("aria-pressed",String(showHistory));
+    $("run-form").hidden = $("creation-title").hidden = showHistory;
+    $("recent-title").textContent = showHistory ? "Generations" : "Recent Generations";
+    $("recent-title").style.textAlign = "center";
+  }
   $("runs").replaceChildren();
   $("runs").classList.toggle("gallery",route==="imagine");
   for (const run of state.runs) {
+    if (route==="imagine" && !showHistory && $("runs").childElementCount >= 4) break;
     if (["build","imagine","factory"].includes(route) && route === $("feature").value && run.feature !== route) continue;
     const button = document.createElement("button");
     button.textContent =
@@ -335,6 +348,8 @@ function updateActionControl() {
 }
 
 const route = location.pathname.slice(1);
+$("composer-tab").onclick = () => { showHistory = false; showRuns(); };
+$("history-tab").onclick = () => { showHistory = true; showRuns(); };
 const selected = ["chat","build","imagine","factory"].includes(route) ? route : "chat";
 $("feature").value = selected;
 const labels = {chat:["Chat","Message","Ask your team to work on a task…"],build:["Build","Brief","Describe the page you want to build…"],imagine:["Imagine","Image description","Describe your image…"],factory:["Run a Factory","Brief","What should your team produce?"]};

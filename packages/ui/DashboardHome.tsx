@@ -4,12 +4,11 @@ import { useEffect, useRef, useState } from "react"
 import { DISPLAY_COLUMNS } from "./lib/taskBoardDisplayColumns"
 
 export type Entry = { id:string; name:string; kind:string; status:string; dueAt?:string; completedAt?:string }
-const groups = [
-  {label:"Queued", color:"primary", statuses:["open"]},
-  {label:"In progress", color:"success", statuses:["doing"]},
-  {label:"Awaiting review", color:"warning", statuses:["review","needs_approval"]},
-  {label:"Blocked", color:"danger", statuses:["blocked"]}
-]
+const groups = DISPLAY_COLUMNS.filter(column=>column.displayKey!=="done").map(column=>({
+  label:column.label,
+  color:({to_do:"primary",blocked:"danger",in_progress:"warning",review:"primary",needs_approval:"success"} as Record<string,string>)[column.displayKey],
+  statuses:[column.displayKey==="to_do"?"open":column.displayKey==="in_progress"?"doing":column.displayKey]
+}))
 const ticket = (task:Entry) => "/tasks?task="+encodeURIComponent(task.id)
 const week = 7*86400000
 const due = (entry:Entry) => entry.dueAt ? Date.parse(entry.dueAt) : Infinity
@@ -39,7 +38,7 @@ export function DashboardHome({entries,dailyTokens,activeDelegations}:{activeDel
   const [active,choose]=useState<string>()
   useEffect(()=>{const timer=setInterval(()=>setNow(Date.now()),60000);return ()=>clearInterval(timer)},[])
   const tasks=entries.filter(t=>t.kind==="task")
-  const agents=entries.filter(t=>t.kind==="delegation")
+  const agents=entries.filter(t=>t.kind==="delegation").sort((a,b)=>Number(activeDelegations.some(d=>d.name===b.name))-Number(activeDelegations.some(d=>d.name===a.name)))
   const artifacts=entries.filter(t=>t.kind==="artifact")
   const open=tasks.filter(t=>t.status!=="done")
   const completed=tasks.filter(t=>t.status==="done")
@@ -102,7 +101,7 @@ export function DashboardHome({entries,dailyTokens,activeDelegations}:{activeDel
       </>}
     <DailyTokens series={dailyTokens}/>
     {!!agents.length && <details open><summary>Your team · {agents.length}</summary>{agents.map(t=><a className="sat-row" key={t.id} href="/agents">{t.name}</a>)}</details>}
-    {!!tasks.length && <details><summary>Recent tasks</summary>{tasks.slice(0,10).map(t=><a className="sat-row" href={ticket(t)} key={t.id}><span className="flex items-center gap-3"><TaskActivityIcon status={t.status}/><span>{t.name}<small className="block">{t.status==="done"?"Completed":groups.find(g=>g.statuses.includes(t.status))?.label??t.status}</small></span></span></a>)}</details>}
+    {!!tasks.length && <details><summary>Recent tasks</summary>{tasks.slice(0,10).map(t=><a className="sat-row" href={ticket(t)} key={t.id}><span className="flex items-center gap-3"><TaskActivityIcon status={t.status}/><span>{t.name}<small className="block">{t.status==="done"?"Done":groups.find(g=>g.statuses.includes(t.status))?.label??t.status}</small></span></span></a>)}</details>}
     {!!artifacts.length && <details><summary>Artifacts · {artifacts.length}</summary>{artifacts.slice(0,5).map(t=><a className="sat-row" href="/artifacts" key={t.id}>{t.name}</a>)}</details>}
   </div>
 }

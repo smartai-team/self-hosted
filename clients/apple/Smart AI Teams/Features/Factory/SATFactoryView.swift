@@ -137,6 +137,7 @@ struct SATFactoryView: View {
                     .font(.caption.weight(.semibold))
                     .foregroundStyle(theme.palette.textMuted)
             }
+            SATProfileStack(ids: [factory.overseer] + factory.steps.compactMap { factory.agent(for: $0) })
             Text(factory.objective)
                 .font(.satSubheadline)
                 .foregroundStyle(theme.palette.textMuted)

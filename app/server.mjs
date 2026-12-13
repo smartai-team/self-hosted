@@ -237,12 +237,21 @@ export function startWorkspace(env = process.env) {
         }
         catch { return reply(503, { error: "CONNECTOR_CONFIG_UNAVAILABLE" }); }
       }
+      function rankedOperations() {
+        const rows = operations.list();
+        const scores = new Map();
+        const recent = workspace.db.prepare("SELECT json_extract(operation,'$.id') AS id FROM runs WHERE feature='delegation' ORDER BY rowid DESC LIMIT 100").all();
+        recent.forEach(({id}, index) => scores.set(id,(scores.get(id) || 0) + 1/(1+index/10)));
+        const agents = rows.filter(row=>row.kind==="delegation").sort((a,b)=>(scores.get(b.id)||0)-(scores.get(a.id)||0));
+        let index=0;
+        return rows.map(row=>row.kind==="delegation"?agents[index++]:row);
+      }
       if (req.method === "GET" && path === "/api/operations")
         return reply(200, { activeDelegations: workspace.db.prepare(`
           SELECT parent.id, json_extract(parent.operation,'$.name') AS name, json_extract(child.operation,'$.role') AS role
           FROM runs child JOIN runs parent ON parent.id=json_extract(child.operation,'$.parent')
           WHERE child.feature='agent' AND child.status='running' AND parent.status='running' AND parent.feature='delegation'
-          ORDER BY child.rowid DESC LIMIT 1`).all(), dailyTokens: workspace.db.prepare("SELECT day,tokens FROM daily_tokens WHERE day >= date('now','-6 days') ORDER BY day").all(), entries: operations.list(), schedules: workspace.db.prepare("SELECT * FROM timers ORDER BY next").all() });
+          ORDER BY child.rowid DESC LIMIT 1`).all(), dailyTokens: workspace.db.prepare("SELECT day,tokens FROM daily_tokens WHERE day >= date('now','-6 days') ORDER BY day").all(), entries: rankedOperations(), schedules: workspace.db.prepare("SELECT * FROM timers ORDER BY next").all() });
       if (req.method === "GET" && path === "/api/computer/config") {
         const port = Number(env.SAT_VIEW_PORT);
         return reply(200, {
@@ -253,11 +262,13 @@ export function startWorkspace(env = process.env) {
       if (req.method === "GET" && path === "/api/computer/sessions")
         return reply(200, computers.list());
       if (req.method === "GET" && path === "/api/workspace") {
-        const builds = new URL(req.url, "http://localhost").searchParams.get("feature") === "build";
+        const feature = new URL(req.url, "http://localhost").searchParams.get("feature");
+        const builds = feature === "build";
         const runs = workspace.db
           .prepare(
             "SELECT id,feature,runtime,prompt,status,error FROM runs " +
-              (builds ? "WHERE feature='build' " : "") + "ORDER BY rowid DESC LIMIT 50",
+              (feature === "imagine" ? "WHERE feature='imagine' ORDER BY rowid DESC" :
+                (builds ? "WHERE feature='build' " : "") + "ORDER BY rowid DESC LIMIT 50"),
           )
           .all();
         return reply(200, {

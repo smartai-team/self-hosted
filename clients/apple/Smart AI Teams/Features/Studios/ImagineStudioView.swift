@@ -28,6 +28,7 @@ struct ImagineStudioView: View {
         VStack(spacing: 0) {
             Picker("Imagine section", selection: $surface) {
                 Text("Composer").tag("composer")
+                Text("Generations").tag("generations")
                 Text("Graph").tag("graph")
                 Text("Assets").tag("assets")
             }.pickerStyle(.segmented).padding(.horizontal, 16).padding(.top, 10).padding(.bottom, 4)
@@ -89,7 +90,10 @@ struct ImagineStudioView: View {
                         if jobs.isEmpty {
                             SATEmptyState(icon: "sparkles", title: "Make something new", message: "Create an image or video, or use a still as the starting point for an edit.")
                         }
-                        ForEach(jobs) { job in
+                        if surface == "composer", !jobs.isEmpty {
+                            Text("Recent Generations").font(.headline).frame(maxWidth: .infinity)
+                        }
+                        ForEach(surface == "composer" ? Array(jobs.prefix(4)) : jobs) { job in
                             SATCard {
                                 VStack(alignment: .leading, spacing: 10) {
                                     HStack {

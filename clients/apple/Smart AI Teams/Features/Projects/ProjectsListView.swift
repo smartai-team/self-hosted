@@ -8,6 +8,7 @@ struct ProjectsListView: View {
     var onProjectsChanged: () -> Void
     var onRefresh: () async -> Void
 
+    @State private var teams: [TeamItem] = []
     @State private var showCreate = false
     @State private var editing: ProjectItem?
     @State private var error: String?
@@ -52,6 +53,12 @@ struct ProjectsListView: View {
                 .refreshable { await onRefresh() }
             }
         }
+        .task(id: session.activeWorkspace?.id) {
+            teams = []
+            guard !session.usePreviewData, let api = session.makeTenantAPI() else { return }
+            let rows = try? await api.fetchTeams()
+            if !Task.isCancelled { teams = rows ?? [] }
+        }
         .overlay(alignment: .bottomTrailing) {
             SATFloatingActionButton(systemImage: "plus.circle.fill", accessibilityLabel: "Create project") {
                 showCreate = true
@@ -84,6 +91,7 @@ struct ProjectsListView: View {
                 Text(project.id)
                     .font(.satCaption2)
                     .foregroundStyle(p.textMuted)
+                SATProfileStack(ids: (project.teamIds ?? []).flatMap { id in teams.first { $0.id == id }?.members ?? [] })
                 if let prompt = project.prompt, !prompt.isEmpty {
                     Text(prompt)
                         .font(.satCaption)
@@ -106,5 +114,20 @@ struct ProjectsListView: View {
             projects.append(project)
         }
         projects.sort { $0.name.localizedCaseInsensitiveCompare($1.name) == .orderedAscending }
+    }
+}
+
+struct SATProfileStack: View {
+    let ids: [String]
+    var body: some View {
+        let ordered = ids.reduce(into: [String]()) { if !$0.contains($1) && !$1.isEmpty { $0.append($1) } }
+        if !ordered.isEmpty {
+            HStack(spacing: -6) {
+                ForEach(ordered.prefix(7), id: \.self) { id in
+                    SATAgentAvatar(agentId: id, size: .small)
+                }
+                if ordered.count > 7 { Text("+\(ordered.count - 7)").padding(.leading, 10).font(.caption) }
+            }.accessibilityElement(children: .ignore).accessibilityLabel(ordered.joined(separator: ", "))
+        }
     }
 }

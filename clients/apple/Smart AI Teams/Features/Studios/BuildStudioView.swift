@@ -47,6 +47,7 @@ struct BuildStudioView: View {
                                         VStack(alignment: .leading, spacing: 6) {
                                             Text(project.title).font(.satHeadline)
                                             Text(project.sitesPath).font(.satCaption).foregroundStyle(theme.palette.textMuted)
+                                            SATProfileStack(ids: project.agentIds)
                                             Text(project.agentIds.map { "@" + $0 }.joined(separator: ", ")).font(.satCaption)
                                         }
                                         Spacer()

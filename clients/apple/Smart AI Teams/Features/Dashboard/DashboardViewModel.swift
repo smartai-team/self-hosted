@@ -6,9 +6,10 @@ import SwiftUI
 final class DashboardViewModel {
     var tasks: [TaskItem] = []
     var agents: [AgentSummary] = []
-    #if targetEnvironment(macCatalyst)
-    var canShowTokenChart = false
-    #endif
+    var dailyReport: SATDailyReport?
+    var tokenDays: [AnalyticsSeriesDay]?
+    var chatScores: [String: Double] = [:]
+    private var usageRequest = UUID()
     var analytics: AnalyticsSummaryResponse?
     var commandCenter: CommandCenterSummary?
     var workstream: OnboardingWorkstreamState?
@@ -58,6 +59,21 @@ final class DashboardViewModel {
         let workspaceChanged = boundWorkspaceId != workspaceId
         boundWorkspaceId = workspaceId
 
+        if workspaceChanged {
+            usageRequest = UUID()
+            tokenDays = nil
+            dailyReport = nil
+            chatScores = [:]
+        }
+        if let api = session.makeTenantAPI(), !session.usePreviewData {
+            let now = Date()
+            var scores: [String: Double] = [:]
+            for row in api.cachedChatSessions() ?? [] where row.channelId == nil {
+                guard let id = row.agentId, let raw = row.lastMessageAt, let date = SATDateFormat.parseISO(raw) else { continue }
+                scores[id, default: 0] += pow(0.5, max(0, now.timeIntervalSince(date)) / 1209600)
+            }
+            chatScores = scores
+        }
         if session.usePreviewData {
             stopStream()
             loadPreview()
@@ -290,17 +306,21 @@ final class DashboardViewModel {
     private func fetchAnalytics(api: TenantAPI, showLoading: Bool = true) async {
         if showLoading { loadingAnalytics = true }
         defer { if showLoading { loadingAnalytics = false } }
-        do {
-            #if targetEnvironment(macCatalyst)
-            canShowTokenChart = false
-            let access = try? await api.fetchPlatformMe(usageDetail: false)
-            #endif
-            analytics = try await api.fetchAnalyticsSummary(range: dateRange.rawValue)
-            #if targetEnvironment(macCatalyst)
-            canShowTokenChart = access?.ok == true && access?.featureAccess?.insights == true
-            #endif
-        } catch {
-            // Optional for launch brief.
+        let request = UUID()
+        usageRequest = request
+        let range = dateRange.rawValue
+        tokenDays = nil
+        dailyReport = nil
+        let report = try? await api.dashboardUsage(days: String(range.dropLast()))
+        guard usageRequest == request, range == dateRange.rawValue, !Task.isCancelled else { return }
+        dailyReport = report
+        tokenDays = report?.series
+        let access = report == nil ? try? await api.fetchPlatformMe(usageDetail: false) : nil
+        let summary = try? await api.fetchAnalyticsSummary(range: range)
+        guard usageRequest == request, range == dateRange.rawValue, !Task.isCancelled else { return }
+        analytics = summary
+        if report == nil, access?.ok == true, access?.featureAccess?.insights == true {
+            tokenDays = summary?.series
         }
     }
 

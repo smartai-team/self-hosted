@@ -1,13 +1,9 @@
 import SwiftUI
-#if targetEnvironment(macCatalyst)
 import Charts
-#endif
 
 struct DashboardLaunchBriefView: View {
     @Environment(\.satTheme) private var theme
-    #if targetEnvironment(macCatalyst)
     @State private var teamExpanded = true
-    #endif
     let model: DashboardViewModel
     var workspaceName: String?
     var landingPageURL: URL?
@@ -45,7 +41,10 @@ struct DashboardLaunchBriefView: View {
             liveAgents: model.agents,
             workstream: workstream,
             activeAgentId: activeAgentId
-        )
+        ).sorted { lhs, rhs in
+            if lhs.active != rhs.active { return lhs.active }
+            return model.chatScores[lhs.id, default: 0] > model.chatScores[rhs.id, default: 0]
+        }
     }
 
     @Environment(AppSession.self) private var session
@@ -54,23 +53,20 @@ struct DashboardLaunchBriefView: View {
     @State private var creating = false
     @State private var pendingTask: String?
 
-    private enum Bucket: String, CaseIterable, Identifiable {
-        case queued = "Queued", working = "In progress", review = "Awaiting review", blocked = "Blocked"
-        var id: String { rawValue }
-        var columns: [SATDisplayColumn] {
-            switch self {
-            case .queued: [.to_do]
-            case .working: [.in_progress]
-            case .review: [.review, .needs_approval]
-            case .blocked: [.blocked]
-            }
-        }
+    private struct Bucket: Identifiable {
+        let column: SATDisplayColumn
+        var id: String { column.rawValue }
+        var label: String { column.label }
+        var columns: [SATDisplayColumn] { [column] }
+        static let allCases = SATDisplayColumn.allCases.filter { $0 != .done }.map { Bucket(column: $0) }
         func tint(_ p: SATThemePalette) -> Color {
-            switch self {
-            case .queued: p.primary
-            case .working: p.success
-            case .review: .orange
+            switch column {
+            case .to_do: p.primary
+            case .in_progress: .orange
+            case .review: .purple
+            case .needs_approval: .cyan
             case .blocked: p.danger
+            case .done: p.success
             }
         }
     }
@@ -106,20 +102,12 @@ struct DashboardLaunchBriefView: View {
                     overview(p, now: clock.date)
                 }
             }
-            #if targetEnvironment(macCatalyst)
-            if model.canShowTokenChart, !setupInProgress, let series = model.analytics?.series {
-                DailyTokenChart(series: series, range: model.dateRange)
+            if !setupInProgress, let series = model.tokenDays {
+                DailyTokenChart(series: series, range: model.dateRange, report: model.dailyReport)
             }
-            #endif
-            #if targetEnvironment(macCatalyst)
             DisclosureGroup("Your team · \(theaterAgents.count)", isExpanded: $teamExpanded) {
                 agentPresenceSection(palette: p)
             }
-            #else
-            DisclosureGroup("Your team · \(theaterAgents.count)") {
-                agentPresenceSection(palette: p)
-            }
-            #endif
             if !model.tasks.isEmpty || setupInProgress {
                 DisclosureGroup(setupInProgress ? "Setup details" : "Recent tasks") {
                     tasksGrid(palette: p)
@@ -154,7 +142,7 @@ struct DashboardLaunchBriefView: View {
                         }
                     }
                 }
-                .navigationTitle(bucket.rawValue)
+                .navigationTitle(bucket.label)
                 .toolbar { Button("Close") { selected = nil } }
             }
         }
@@ -171,7 +159,6 @@ struct DashboardLaunchBriefView: View {
         }
         VStack(alignment: .leading, spacing: 20) {
             if !urgent.isEmpty { attention(urgent, now: now, palette: p) }
-            #if targetEnvironment(macCatalyst)
             if urgent.isEmpty {
                 let active = tasks.filter { $0.status == "in_progress" }
                 let current = active.max { ($0.assigneeIds?.count ?? 0) < ($1.assigneeIds?.count ?? 0) }
@@ -201,7 +188,6 @@ struct DashboardLaunchBriefView: View {
                 }.padding(20).frame(maxWidth: .infinity, alignment: .leading)
                     .background(p.success.opacity(0.12), in: RoundedRectangle(cornerRadius: 16))
             }
-            #endif
             HStack {
                 Text(tasks.count.formatted()).font(.largeTitle.bold()).monospacedDigit()
                 Text("Open tasks").font(.headline)
@@ -217,7 +203,7 @@ struct DashboardLaunchBriefView: View {
                                 Rectangle().fill(bucket.tint(p)).frame(height: 8)
                                     .frame(width: proxy.size.width * CGFloat(count) / CGFloat(tasks.count), height: 32)
                                     .contentShape(Rectangle())
-                            }.accessibilityLabel("\(bucket.rawValue), \(count)")
+                            }.accessibilityLabel("\(bucket.label), \(count)")
                         }
                     }
                 }.frame(height: 32)
@@ -227,7 +213,7 @@ struct DashboardLaunchBriefView: View {
                         Button { selected = bucket } label: {
                             HStack(spacing: 5) {
                                 Circle().fill(bucket.tint(p)).frame(width: 8, height: 8)
-                                Text(bucket.rawValue)
+                                Text(bucket.label)
                                 Text(count.formatted()).bold()
                             }.font(.caption).frame(minHeight: 40)
                         }
@@ -662,19 +648,13 @@ private struct DashboardTaskRow: View {
                     .fill(isDone ? p.success.opacity(justCompleted ? 0.28 : 0.15) : p.primarySoft.opacity(0.65))
                     .frame(width: 34, height: 34)
                     .overlay {
-                        #if targetEnvironment(macCatalyst)
                         let review = task.status == "review" || task.status == "needs_approval"
                         let blocked = task.status == "blocked"
-                        let icon = isDone ? "checkmark" : blocked ? "minus.octagon" : review ? "eye" : task.status == "in_progress" ? "waveform.path.ecg" : "list.bullet"
+                        let icon = isDone ? "checkmark" : blocked ? "minus.octagon" : task.status == "needs_approval" ? "checkmark.seal" : review ? "eye" : task.status == "in_progress" ? "waveform.path.ecg" : "list.bullet"
                         Image(systemName: icon)
                             .font(.body.weight(.semibold))
                             .foregroundStyle(isDone ? p.success : blocked ? p.danger : review ? Color.orange : p.primaryStrong)
                             .accessibilityHidden(true)
-                        #else
-                        Image(systemName: isDone ? "checkmark" : "circle.dashed")
-                            .font(.caption.weight(.bold))
-                            .foregroundStyle(isDone ? p.success : p.primaryStrong)
-                        #endif
                     }
                 VStack(alignment: .leading, spacing: 4) {
                     HStack(spacing: 6) {
@@ -810,11 +790,11 @@ private struct DashboardArtifactCard: View {
     }
 }
 
-#if targetEnvironment(macCatalyst)
 private struct DailyTokenChart: View {
     @State private var expanded = true
     let series: [AnalyticsSeriesDay]
     let range: DashboardDateRange
+    let report: SATDailyReport?
     @State private var selected: Date?
 
     private struct Point: Identifiable {
@@ -828,15 +808,17 @@ private struct DailyTokenChart: View {
             utc.timeZone = TimeZone(secondsFromGMT: 0)!
             return utc
         }
-        let end = calendar.startOfDay(for: Date())
+        let end = report.flatMap { ISO8601DateFormatter().date(from: $0.end + "T00:00:00Z") } ?? calendar.startOfDay(for: Date())
         let start = calendar.date(byAdding: .day, value: 1 - (Int(range.rawValue.dropLast()) ?? 7), to: end)!
         let points = series.compactMap { row -> Point? in
-            guard let key = row.day, let count = row.tokens, count > 0,
+            guard let key = row.day, let count = row.tokens, count >= 0,
                   let date = ISO8601DateFormatter().date(from: key + "T00:00:00Z"),
                   date >= start, date <= end else { return nil }
             return Point(id: date, count: count)
         }
-        if !points.isEmpty {
+        if points.isEmpty {
+            Label("Tokens per day · No reports", systemImage: "chart.bar.fill")
+        } else {
             DisclosureGroup(isExpanded: $expanded) {
                 Chart(points) { point in
                     BarMark(x: .value("Day", point.id, unit: .day), y: .value("Tokens", point.count))
@@ -853,7 +835,7 @@ private struct DailyTokenChart: View {
                         Text(point.id, format: .dateTime.month().day())
                         Text(point.count.formatted())
                     } else {
-                        Text(points.map(\.count).reduce(0, +).formatted() + " reported · UTC")
+                        Text(points.map(\.count).reduce(0, +).formatted() + " reported · " + (report?.timezone ?? "UTC"))
                     }
                 }
             }
@@ -861,4 +843,3 @@ private struct DailyTokenChart: View {
         }
     }
 }
-#endif
