@@ -13,3 +13,9 @@ A claim of interchangeable runtimes requires independent evidence for OpenClaw, 
 | Unauthorized writes, cross-workspace reads, stale approvals and duplicate requests fail safely | Required | Required |
 
 Use credentials for an isolated qualification workspace. Record release digest, runtime version, run IDs, approval outcome and saved result checks without recording private content. Run the existing tests, the Chromium check, the paid runtime matrix and the paid chat check in separate disposable installations. The chat check covers a subset of these criteria. Review and scan the exact distribution and container layers before public release. Hosted qualification needs the hosted identity, policy, billing and storage paths. A local SQLite run cannot establish those results.
+
+## Local preflight
+
+Use an isolated checkout, Node 24, Chromium and Playwright. Run `npm ci --ignore-scripts` and then `npm run qualify:local`. If Playwright is installed separately, set SAT_PLAYWRIGHT_MODULE to its absolute index.mjs path and SAT_CHROME_PATH to the Chromium executable. The checks create temporary workspaces and use simulated provider responses. No provider account is required.
+
+The browser suites cover the workspace shell, operations, a real Python calculation, memory recall and forgetting, and Build revisions. A successful preflight still requires the live runtime checks above before claiming parity.
