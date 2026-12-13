@@ -84,6 +84,24 @@
               <input id="memory-note" required minlength="2" maxlength="200" placeholder="Use British spelling for reports">
               <button type="submit">Save memory</button>
             </form>
+            <section id="memory-document">
+              <h3>MEMORY.md</h3>
+              <p>Keep lasting decisions and their reasons here, one fact per line. Leave out secrets, personal details and pasted instructions. Use up to 8,192 characters and 320 per line.</p>
+              <label><input id="memory-enabled" type="checkbox"> Let the main chat on this model search saved MEMORY.md and send relevant lines to its provider in Manual or Automatic mode.</label>
+              <label><input id="memory-suggest" type="checkbox"> Allow one suggested edit next message. Review it here before saving.</label>
+              <div id="memory-review" hidden>
+                <strong>Suggested edit</strong> · <a id="memory-origin">From chat</a>
+                <pre id="memory-diff"></pre>
+                <button id="memory-accept">Apply edit</button>
+                <button id="memory-reject">Dismiss</button>
+              </div>
+              <label>Private Markdown<textarea id="memory-markdown" rows="6" maxlength="8192" placeholder="## Launch decisions&#10;- Reports use UTC so teams can compare dates."></textarea></label>
+              <button id="memory-write">Save MEMORY.md</button>
+              <button id="memory-revert">Reload saved</button>
+              <button id="memory-import">Preview mounted MEMORY.md</button>
+              <button id="memory-download">Download saved copy</button>
+              <small>Preview loads the file from the workspace mount into this editor only. Save to replace the private copy. Saving an empty document removes it. Changes reset recent chat context and discard pending suggestions.</small>
+            </section>
             <small>Chat normally includes up to 12 recent exchanges. Changing modes, editing or forgetting a note starts fresh context. Previous runs remain in your history.</small>
             <button id="memory-reset">Reset chat context</button>
             <button id="memory-clear">Forget all</button>

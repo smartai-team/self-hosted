@@ -6,7 +6,9 @@ export function setupMemory(api) {
   const status = (message) => {
     $("status").textContent = message;
   };
-  function render(next) {
+  let base;
+  const dirty = () => $("markdown").value !== base;
+  function render(next, resetDraft = false) {
     const before = state;
     state = next;
     $("panel").hidden = !state;
@@ -17,7 +19,38 @@ export function setupMemory(api) {
       (state.entries.length ? " · " + state.entries.length : "");
     $("model").textContent = state.model;
     $("mode").value = state.mode;
-    $("clear").disabled = state.entries.length === 0;
+    const doc = state.document;
+    const active = doc.enabled && state.mode !== "off";
+    $("clear").disabled =
+      !state.entries.length && !doc.markdown && !doc.proposal;
+    $("title").textContent +=
+      (active ? " · MEMORY.md" : "") + (doc.proposal ? " · Review edit" : "");
+    $("enabled").checked = doc.enabled;
+    $("suggest").disabled = !active || !!doc.proposal;
+    if (
+      $("suggest").disabled ||
+      before?.revision !== state.revision ||
+      before?.model !== state.model
+    )
+      $("suggest").checked = false;
+    $("review").hidden = !doc.proposal;
+    $("diff").textContent = "";
+    if (doc.proposal) {
+      const { line, replacement, source } = doc.proposal;
+      $("origin").href = "/chat?run=" + encodeURIComponent(source);
+      $("diff").textContent =
+        (line ? "− " + doc.markdown.split("\n")[line - 1] + "\n" : "") +
+        (replacement ? "+ " + replacement : "Remove this line");
+    }
+    $("download").disabled = !doc.markdown;
+    if (resetDraft || before?.model !== state.model || !dirty()) {
+      base = doc.markdown;
+      $("markdown").value = base;
+    } else if (base !== doc.markdown)
+      status(
+        "MEMORY.md changed. Copy your draft before reloading the saved document.",
+      );
+    $("write").disabled = base !== doc.markdown;
     if (before?.model !== state.model) {
       $("note").value = "";
       status("");
@@ -101,11 +134,15 @@ export function setupMemory(api) {
         change,
       });
       ++epoch;
-      render(next);
+      render(
+        next,
+        ["clear", "document"].includes(change.action) || change.accept === true,
+      );
       status(message);
       return true;
     } catch (err) {
       $("mode").value = state.mode;
+      $("enabled").checked = state.document.enabled;
       status(err.message + ". Refresh before retrying.");
       return false;
     } finally {
@@ -113,6 +150,84 @@ export function setupMemory(api) {
       $("body").disabled = false;
     }
   }
+  $("enabled").onchange = () =>
+    change(
+      { action: "enableDocument", enabled: $("enabled").checked },
+      "Updated MEMORY.md access. Recent context reset.",
+    );
+  $("write").onclick = async () => {
+    const markdown = $("markdown").value;
+    if (
+      state.document.markdown &&
+      !markdown.trim() &&
+      !(await window.satConfirm("Remove the private MEMORY.md copy?"))
+    )
+      return;
+    await change(
+      { action: "document", markdown: markdown.trim() ? markdown : "" },
+      "Saved MEMORY.md locally. Recent context reset.",
+    );
+  };
+  $("accept").onclick = async () => {
+    if (dirty())
+      return status("Save or reload your draft before applying an edit.");
+    await change(
+      { action: "reviewDocument", accept: true },
+      "Applied edit. Recent context reset.",
+    );
+  };
+  $("reject").onclick = () =>
+    change(
+      { action: "reviewDocument", accept: false },
+      "Suggestion dismissed. Recent context reset.",
+    );
+  $("revert").onclick = async () => {
+    if (dirty() && !(await window.satConfirm("Discard your MEMORY.md draft?")))
+      return;
+    try {
+      await refresh();
+      if (state) render(state, true);
+      status("Reloaded saved document.");
+    } catch (err) {
+      status(err.message);
+    }
+  };
+  $("download").onclick = () => {
+    const link = document.createElement("a");
+    link.download = "MEMORY.md";
+    link.href = URL.createObjectURL(
+      new Blob([state.document.markdown], { type: "text/markdown" }),
+    );
+    link.click();
+    setTimeout(() => URL.revokeObjectURL(link.href), 1000);
+  };
+  $("import").onclick = async () => {
+    if (
+      busy ||
+      !(await window.satConfirm(
+        "Load the mounted MEMORY.md into this editor? This replaces any unsaved draft. Review it before saving.",
+      ))
+    )
+      return;
+    const ticket = ++epoch;
+    busy = true;
+    $("body").disabled = true;
+    try {
+      const { markdown } = await api("/api/chat/memory", {
+        model: state.model,
+        revision: state.revision,
+        change: { action: "previewMount" },
+      });
+      if (ticket !== epoch) return;
+      $("markdown").value = markdown;
+      status("Preview only. Check for sensitive details before saving.");
+    } catch (err) {
+      status(err.message);
+    } finally {
+      busy = false;
+      $("body").disabled = false;
+    }
+  };
   $("mode").onchange = () =>
     change(
       { action: "mode", mode: $("mode").value },
@@ -133,7 +248,7 @@ export function setupMemory(api) {
   $("clear").onclick = async () => {
     if (
       await window.satConfirm(
-        "Forget all saved memories for this model and reset chat context? Previous runs stay visible.",
+        "Forget all preferences, the private MEMORY.md copy, draft and suggestions for this model and reset chat context? Previous runs stay visible.",
       )
     )
       await change({ action: "clear" }, "All memories forgotten.");
@@ -151,8 +266,13 @@ export function setupMemory(api) {
   };
   return {
     refresh,
+    proposed: (id) => state?.document.proposal?.source === id,
     learned: (id) => state?.entries.some((entry) => entry.source === id),
-    consent: () =>
-      state ? { model: state.model, revision: state.revision } : undefined,
+    consent: () => {
+      if (!state) return;
+      const suggest = $("suggest").checked;
+      $("suggest").checked = false;
+      return { model: state.model, revision: state.revision, suggest };
+    },
   };
 }

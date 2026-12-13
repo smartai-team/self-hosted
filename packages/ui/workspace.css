@@ -131,3 +131,9 @@ main #runs.gallery button{align-self:start}
 .build-toolbar ~ form #build-changes{font-family:inherit}
 .build-toolbar ~ form textarea,.build-toolbar ~ details textarea{background:var(--atelier-surface)}
 .build-toolbar ~ form small,.build-toolbar ~ details small{margin-block:10px}
+#memory-document{margin:20px 0;min-width:0;overflow-wrap:anywhere}
+#memory-document textarea,#memory-diff{font:14px/1.55 ui-monospace,monospace;white-space:pre-wrap;overflow-wrap:anywhere}
+#memory-document input[type=checkbox]{width:auto;vertical-align:middle}
+#memory-document button:not(#memory-write,#memory-accept){background:var(--atelier-bg-alt)}
+#memory-document button{white-space:normal;margin-bottom:8px}
+#memory-document label{margin-block:12px}

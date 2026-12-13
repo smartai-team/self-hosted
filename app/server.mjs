@@ -1,3 +1,5 @@
+import {workspaceFiles} from "./workspace-files.mjs";
+import {markdown} from "./memory-document.mjs";
 import {chatMemory} from "./chat-memory.mjs";
 import {oauthClients} from "./oauth.mjs";
 import {project} from "./project.mjs";
@@ -371,6 +373,15 @@ export function startWorkspace(env = process.env) {
       if(path==="/api/chat/memory"){
         const {runtime,modelId}=workspace.settings();
         if(runtime!=="lightweight"||!modelId)return reply(409,{error:"MODEL_CHANGED"});
+        if(body.change?.action==="previewMount"){
+          if(body.model!==modelId || body.revision!==memory.read(modelId).revision)return reply(409,{error:"MEMORY_CHANGED"});
+          try {
+            const raw=await workspaceFiles(env.SAT_AGENT_WORKSPACE||"./workspace").previewMemory();
+            const parsed=markdown.safeParse(raw.replace(/^\uFEFF/,"").replaceAll("\r\n","\n"));
+            if (!parsed.success) return reply(400,{error:"CHECK_MEMORY_SIZE_AND_REMOVE_SENSITIVE_DETAILS"});
+            return reply(200,{markdown:parsed.data});
+          } catch { return reply(400,{error:"MEMORY_FILE_UNAVAILABLE"}); }
+        }
         try{return reply(200,memory.change(modelId,body))}
         catch(e){
           if(["MEMORY_CHANGED","MEMORY_FULL"].includes(e.message))return reply(409,{error:e.message});

@@ -28,6 +28,7 @@ function parts(path) {
   return entries;
 }
 function allowed(name) {
+  if (/^memory\.md$/i.test(name.split("/").at(-1))) return false;
   return extensions.has(extname(name).toLowerCase());
 }
 
@@ -93,17 +94,15 @@ export function workspaceFiles(root) {
       )
       .sort((a, b) => a.name.localeCompare(b.name));
     return {
-      entries: visible
-        .slice(offset, offset + 100)
-        .map((e) => ({
-          name: e.name,
-          kind: e.isDirectory() ? "directory" : "file",
-        })),
+      entries: visible.slice(offset, offset + 100).map((e) => ({
+        name: e.name,
+        kind: e.isDirectory() ? "directory" : "file",
+      })),
       nextOffset: offset + 100 < visible.length ? offset + 100 : null,
     };
   }
-  async function text(path, requireUtf8 = false) {
-    if (!allowed(path)) throw Error("UNSUPPORTED_FILE_TYPE");
+  async function text(path, requireUtf8 = false, ownerImport = false) {
+    if (!ownerImport && !allowed(path)) throw Error("UNSUPPORTED_FILE_TYPE");
     return withEntry(root, path, false, async (h) => {
       const stat = await h.stat();
       if (!stat.isFile() || stat.nlink !== 1)
@@ -170,5 +169,12 @@ export function workspaceFiles(root) {
     }
     return texts.join("\n\n");
   }
-  return { list, read, search, guidance, readUtf8: (path) => text(path, true) };
+  return {
+    list,
+    read,
+    search,
+    guidance,
+    previewMemory: () => text("MEMORY.md", true, true),
+    readUtf8: (path) => text(path, true),
+  };
 }

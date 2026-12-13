@@ -288,9 +288,9 @@ async function show(id) {
   }
   for (const action of run.actions || []) showAction(box, run, action);
   await load();
-  if(run.feature==="chat" && state.runtime==="lightweight" && memory.learned(run.id) && displayRequest===version){
+  if(run.feature==="chat" && state.runtime==="lightweight" && (memory.learned(run.id) || memory.proposed(run.id)) && displayRequest===version){
     const link=document.createElement("button");
-    link.textContent="Saved to memory · Review";
+    link.textContent=memory.proposed(run.id)?"Review suggested MEMORY.md edit":"Saved to memory · Review";
     link.onclick=()=>{$("memory-panel").open=true;$("memory-panel").scrollIntoView({block:"center"})};
     box.append(link);
   }
