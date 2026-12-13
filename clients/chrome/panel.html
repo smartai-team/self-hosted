@@ -2,11 +2,43 @@
 <html lang="en">
   <meta charset="utf-8" /><title>SAT Agent Computer</title
   ><style>
+    :root {
+      color-scheme: light dark;
+    }
     body {
       font: 14px system-ui;
-      width: 320px;
+      width: 360px;
       padding: 12px;
-      color-scheme: light dark;
+      background: Canvas;
+      color: CanvasText;
+    }
+    h2 {
+      margin: 0 0 10px;
+    }
+    summary {
+      cursor: pointer;
+    }
+    #review:not(:empty) {
+      font-weight: 600;
+      padding: 10px;
+      border-radius: 8px;
+      background: color-mix(in srgb, CanvasText 8%, Canvas);
+    }
+    button:enabled {
+      cursor: pointer;
+    }
+    #notice {
+      margin: 8px 0;
+    }
+    #status {
+      margin: 6px 0;
+    }
+    #review,
+    #steps {
+      unicode-bidi: plaintext;
+    }
+    #workspace {
+      margin-bottom: 8px;
     }
     label {
       display: block;
@@ -21,19 +53,23 @@
       margin: 4px 0;
       padding: 6px;
     }
-    p {
+    p,
+    summary {
       overflow-wrap: anywhere;
       white-space: pre-wrap;
     }
   </style>
   <h2>Agent Computer</h2>
-  <label
-    >Workspace address<input
-      id="address"
-      placeholder="https://workspace.example" /></label
-  ><label>Browser pairing key<input type="password" id="key" /></label
-  ><button id="connect">Connect workspace</button
-  ><label>Task for this tab<textarea id="task" rows="3"></textarea></label>
+  <details id="workspace" open>
+    <summary id="origin">Pair workspace</summary>
+    <label
+      >Workspace address<input
+        id="address"
+        placeholder="https://workspace.example" /></label
+    ><label>Browser pairing key<input type="password" id="key" /></label
+    ><button id="connect">Connect workspace</button>
+  </details>
+  <label>Task for this tab<textarea id="task" rows="3"></textarea></label>
   <p>
     Requesting a step shares visible control labels with the workspace AI
     provider.
@@ -41,9 +77,19 @@
   <button id="handoff">Pick up chat task</button>
   <button id="finish" hidden>Mark task finished</button>
   <button id="next" disabled>Request next step</button>
-  <p id="review"></p>
-  <button id="apply" hidden>Apply action</button>
-  <button id="disconnect">Disconnect</button>
+  <details id="history" hidden>
+    <summary id="progress"></summary>
+    <p id="steps"></p>
+  </details>
+  <p id="review" dir="auto"></p>
+  <p id="notice" hidden>
+    Continuing shares updated labels from this page for one more billable
+    proposal. Review it before any further input.
+  </p>
   <p role="status" id="status"></p>
+  <button id="apply" hidden>Apply action</button>
+  <button id="continue" hidden>Apply and request next step</button>
+  <button id="stop" hidden>Discard</button>
+  <button id="disconnect">Disconnect</button>
   <script type="module" src="panel.js"></script>
 </html>

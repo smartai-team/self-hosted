@@ -30,10 +30,19 @@ async function refresh() {
     button.onclick = () =>
       request("revoke", { id: s.id }).then(refresh).catch(report);
     row.append(
-      s.surface +
-        " · expires " +
-        new Date(s.expires).toLocaleTimeString() +
-        " ",
+      [
+        s.surface === "desktop" ? "Mac" : "Browser",
+        s.busy ? "Planning a step" : null,
+        {
+          waiting_for_owner: "Waiting for pickup",
+          accepted_by_owner: "Task picked up",
+          owner_finished: "Marked finished",
+        }[s.handoff],
+        s.remaining + " of 30 requests left",
+        "Expires " + new Date(s.expires).toLocaleTimeString(),
+      ]
+        .filter(Boolean)
+        .join(" · ") + " ",
       button,
     );
     $("sessions").append(row);
@@ -72,6 +81,7 @@ $("copy").onclick = () =>
     .writeText($("key").value)
     .then(() => ($("status").textContent = "Pairing key copied."))
     .catch(report);
+$("refresh").onclick = () => refresh().catch(report);
 refresh().catch(report);
 
 request("config")

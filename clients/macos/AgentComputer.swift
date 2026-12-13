@@ -19,6 +19,7 @@ private struct Proposal: Decodable {
     let message: String?
   }
   let id: String
+  let remaining: Int?
   let action: Action
 }
 private enum ControlError: String, LocalizedError {
@@ -38,7 +39,9 @@ private func attribute(_ node: AXUIElement, _ key: CFString) -> CFTypeRef? {
 }
 private struct Tree {
   let window: AXUIElement
+  let windowTitle: String?
   var controls: [Control] = []
+  var hasSecureField = false
   var nodes: [AXUIElement] = []
   init(pid: pid_t) throws {
     guard AXIsProcessTrusted() else { throw ControlError.permissions }
@@ -48,6 +51,7 @@ private struct Tree {
       CFGetTypeID(w) == AXUIElementGetTypeID()
     else { throw ControlError.target }
     window = w as! AXUIElement
+    windowTitle = attribute(window, kAXTitleAttribute as CFString) as? String
     let deadline = ContinuousClock.now.advanced(by: .seconds(2))
     var queue = [window]
     var cursor = 0
@@ -59,7 +63,10 @@ private struct Tree {
       AXUIElementSetMessagingTimeout(node, 0.2)
       let role = attribute(node, kAXRoleAttribute as CFString) as? String ?? ""
       let subrole = attribute(node, kAXSubroleAttribute as CFString) as? String ?? ""
-      if subrole.localizedCaseInsensitiveContains("secure") { continue }
+      if subrole.localizedCaseInsensitiveContains("secure") {
+        hasSecureField = true
+        continue
+      }
       if let children = attribute(node, kAXChildrenAttribute as CFString) as? [AXUIElement] {
         queue.append(contentsOf: children.prefix(max(0, 450 - queue.count)))
       }
@@ -97,14 +104,31 @@ private final class NoRedirect: NSObject, URLSessionTaskDelegate, @unchecked Sen
   @Published var apps: [NSRunningApplication] = []
   @Published var pid: pid_t = 0 {
     didSet {
+      clearProgress()
       choices = []
       windowID = 0
       invalidate()
     }
   }
-  @Published var address = "http://127.0.0.1:3780" { didSet { invalidate() } }
-  @Published var key = "" { didSet { invalidate() } }
-  @Published var task = "" { didSet { invalidate() } }
+  @Published var address = "http://127.0.0.1:3780" {
+    didSet {
+      if oldValue != address { key = "" }
+    }
+  }
+  @Published var key = "" {
+    didSet {
+      handoffRun = nil
+      clearProgress()
+      invalidate()
+    }
+  }
+  @Published var task = "" {
+    didSet {
+      handoffRun = nil
+      clearProgress()
+      invalidate()
+    }
+  }
   @Published var detail = ""
   @Published var handoffRun: String?
   @Published var busy = false
@@ -114,14 +138,27 @@ private final class NoRedirect: NSObject, URLSessionTaskDelegate, @unchecked Sen
   @Published var preview: ReviewedWindow?
   @Published var marker: CGPoint?
   private var click: (Proposal, ReviewedWindow, NSRunningApplication, Date)?
-  private var completed: [String] = []
-  private var lastTask = ""
+  @Published private(set) var completed: [String] = []
+  @Published private(set) var count = 0
+  @Published private(set) var canContinue = false
+  private var historyWindow: AXUIElement?
+  private func clearProgress() {
+    completed = []
+    count = 0
+    historyWindow = nil
+  }
+  func stop() {
+    invalidate()
+    detail = "Stopped. Check the app for any input already sent."
+  }
   private var generation = UUID()
   private var pending: (Proposal, Tree, NSRunningApplication)?
   private let http = URLSession(
     configuration: .ephemeral, delegate: NoRedirect(), delegateQueue: nil)
   func invalidate() {
     generation = UUID()
+    canContinue = false
+    detail = ""
     pending = nil
     click = nil
     preview = nil
@@ -145,8 +182,7 @@ private final class NoRedirect: NSObject, URLSessionTaskDelegate, @unchecked Sen
   func disconnect() {
     handoffRun = nil
     invalidate()
-    completed = []
-    lastTask = ""
+    task = ""
     key = ""
     detail = "Disconnected."
   }
@@ -171,6 +207,7 @@ private final class NoRedirect: NSObject, URLSessionTaskDelegate, @unchecked Sen
     return data
   }
   func handoff(finish: Bool) async {
+    guard !busy, !finish || handoffRun != nil else { return }
     invalidate()
     let version = generation
     busy = true
@@ -183,6 +220,7 @@ private final class NoRedirect: NSObject, URLSessionTaskDelegate, @unchecked Sen
       else { return }
       if finish {
         handoffRun = nil
+        clearProgress()
         detail = "Marked finished in the workspace."
       } else {
         task = job["task"] as? String ?? ""
@@ -223,7 +261,8 @@ private final class NoRedirect: NSObject, URLSessionTaskDelegate, @unchecked Sen
     } catch { if version == generation { detail = error.localizedDescription } }
   }
   func sharePreview() async {
-    guard let preview, let app = NSRunningApplication(processIdentifier: pid), !app.isTerminated
+    guard !busy, let preview, let app = NSRunningApplication(processIdentifier: pid),
+      !app.isTerminated
     else { return }
     let version = generation
     busy = true
@@ -251,21 +290,31 @@ private final class NoRedirect: NSObject, URLSessionTaskDelegate, @unchecked Sen
       detail = ""
     } catch { if version == generation { detail = error.localizedDescription } }
   }
-  func suggest() async {
+  func suggest(after previous: Tree? = nil) async {
     invalidate()
     let version = generation
     busy = true
-    let context = [address, key, String(pid), task].joined(separator: "\n")
-    if lastTask != context {
-      completed = []
-      lastTask = context
-    }
     defer { if generation == version { busy = false } }
     do {
       guard let app = NSRunningApplication(processIdentifier: pid), !app.isTerminated else {
         throw ControlError.target
       }
       let tree = try Tree(pid: pid)
+      if let previous,
+        tree.hasSecureField || previous.windowTitle != tree.windowTitle
+          || !CFEqual(previous.window, tree.window)
+      {
+        clearProgress()
+        detail =
+          "Window changed or contains protected input. Review it before requesting a new step."
+        return
+      }
+      if let historyWindow, !CFEqual(historyWindow, tree.window) { clearProgress() }
+      historyWindow = tree.window
+      guard tree.controls.contains(where: { $0.press || $0.write }) else {
+        detail = "No supported controls. Take over or preview the window locally."
+        return
+      }
       let items = try JSONSerialization.jsonObject(with: JSONEncoder().encode(tree.controls))
       let data = try await request(
         "next",
@@ -288,14 +337,21 @@ private final class NoRedirect: NSObject, URLSessionTaskDelegate, @unchecked Sen
       switch action.kind {
       case "press" where control.press: review = "Press " + target
       case "write" where control.write:
-        review = "Replace the contents of " + target + " with:\n" + (action.text ?? "")
+        guard let text = action.text, !text.isEmpty, text.utf16.count <= 2000 else {
+          throw ControlError.unsupported
+        }
+        review = "Replace the contents of " + target + " with:\n" + text
       default: throw ControlError.unsupported
       }
       pending = (proposal, tree, app)
-      detail = ""
+      canContinue = (proposal.remaining ?? 0) > 0
+      if completed.last == action.kind + " " + control.label {
+        detail = "Same control as last time. Check the app before repeating."
+      }
     } catch { if version == generation { detail = error.localizedDescription } }
   }
-  func apply() async {
+  func apply(again: Bool = false) async {
+    guard !busy, !again || canContinue else { return }
     if let (proposal, frame, app, expiry) = click, let x = proposal.action.x,
       let y = proposal.action.y
     {
@@ -309,7 +365,9 @@ private final class NoRedirect: NSObject, URLSessionTaskDelegate, @unchecked Sen
         _ = try await request("apply", ["id": proposal.id])
         try await frame.applyClick(
           x: x, y: y, app: app, isCurrent: { self.generation == version && Date() < expiry })
-        detail = "Click applied. Preview the window again to continue."
+        guard generation == version else { return }
+        clearProgress()
+        detail = "Click sent. Preview the window again to continue."
       } catch { if generation == version { detail = error.localizedDescription } }
       return
     }
@@ -325,7 +383,8 @@ private final class NoRedirect: NSObject, URLSessionTaskDelegate, @unchecked Sen
         throw ControlError.stale
       }
       let current = try Tree(pid: pid)
-      guard CFEqual(tree.window, current.window), current.controls.indices.contains(id),
+      guard CFEqual(tree.window, current.window), tree.windowTitle == current.windowTitle,
+        current.controls.indices.contains(id),
         current.controls[id] == tree.controls[id], CFEqual(tree.nodes[id], current.nodes[id])
       else { throw ControlError.stale }
       let node = current.nodes[id]
@@ -335,9 +394,16 @@ private final class NoRedirect: NSObject, URLSessionTaskDelegate, @unchecked Sen
         : AXUIElementSetAttributeValue(
           node, kAXValueAttribute as CFString, (proposal.action.text ?? "") as CFString)
       guard status == .success else { throw ControlError.unsupported }
+      let summary = proposal.action.kind + " " + current.controls[id].label
       completed = Array(
-        (completed + [proposal.action.kind + " " + current.controls[id].label]).suffix(8))
-      detail = "Action completed. Request another step to continue."
+        (completed + [String(decoding: summary.utf16.prefix(240), as: UTF16.self)]).suffix(8))
+      count += 1
+      detail = "Action sent. Check the app for the result."
+      if again {
+        try await Task.sleep(for: .milliseconds(400))
+        guard generation == version, !app.isTerminated, app.processIdentifier == pid else { return }
+        await suggest(after: current)
+      }
     } catch { if version == generation { detail = error.localizedDescription } }
   }
 }
@@ -408,15 +474,35 @@ private struct Panel: View {
           }
         }
       }
+      if !c.completed.isEmpty {
+        DisclosureGroup("Actions sent for this task · " + String(c.count)) {
+          Text(c.completed.joined(separator: "\n")).textSelection(.enabled)
+        }
+      }
       if !c.review.isEmpty {
-        Section("Proposed action") {
+        Section(c.marker == nil ? "Review step " + String(c.count + 1) : "Review marked click") {
           Text(c.review).textSelection(.enabled)
+          Text("Approval expires within 90 seconds.").foregroundStyle(.secondary)
+          if c.canContinue {
+            Text(
+              "Continuing shares updated control labels from this window for one more billable proposal. You review it before any further input."
+            )
+          }
           HStack {
             Button(c.marker == nil ? "Apply action" : "Apply marked click") {
               Task { await c.apply() }
             }
+            if c.canContinue {
+              Button("Apply and request next step") { Task { await c.apply(again: true) } }
+            }
             Button("Discard") { c.invalidate() }
           }
+        }
+      }
+      if c.busy {
+        HStack {
+          ProgressView().controlSize(.small)
+          Button("Stop waiting") { c.stop() }
         }
       }
       if !c.detail.isEmpty { Text(c.detail).textSelection(.enabled) }

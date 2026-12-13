@@ -110,3 +110,58 @@ test("a coordinate click is rejected on a semantic-only turn", async () => {
     /INVALID_PROPOSAL/,
   );
 });
+
+test("approvals expire after 90 seconds, exclude done and avoid retaining field text", async () => {
+  let now = 0;
+  let action = { kind: "write", target: 0, text: "Transient test data" };
+  const c = computerSessions(
+    {
+      configured: () => true,
+      run: async () => JSON.stringify(action),
+    },
+    () => now,
+  );
+  const { token } = c.pair("browser");
+  const first = await c.next(token, {
+    ...body,
+    elements: [{ ...body.elements[0], press: false, write: true }],
+  });
+  assert.equal(first.remaining, 29);
+  assert.equal(c.list()[0].remaining, 29);
+  assert.doesNotMatch(
+    JSON.stringify(c.authorize(token)),
+    /Transient test data/,
+  );
+  now += 90_000;
+  assert.throws(() => c.consume(token, first.id), /PROPOSAL_STALE/);
+  action = { kind: "done", message: "Owner input needed" };
+  const stopped = await c.next(token, body);
+  assert.throws(() => c.consume(token, stopped.id), /PROPOSAL_STALE/);
+});
+
+test("a changed handoff invalidates pending and in-flight approvals", async () => {
+  let respond;
+  const c = computerSessions({
+    configured: () => true,
+    run: () =>
+      new Promise((resolve) => {
+        respond = resolve;
+      }),
+  });
+  const { id, token } = c.pair("desktop");
+  const plan = () => c.next(token, { ...body, surface: "desktop" });
+  const first = plan();
+  assert.equal(c.list()[0].busy, true);
+  c.offer(id, "run-1", "Private task");
+  respond('{"kind":"press","target":0}');
+  await assert.rejects(first, /TASK_CHANGED/);
+  c.handoff(token);
+  const second = plan();
+  respond('{"kind":"press","target":0}');
+  const action = await second;
+  c.handoff(token, "run-1");
+  assert.equal(c.list()[0].busy, false);
+  assert.equal(c.list()[0].handoff, "owner_finished");
+  assert.doesNotMatch(JSON.stringify(c.list()), /Private task/);
+  assert.throws(() => c.consume(token, action.id), /PROPOSAL_STALE/);
+});

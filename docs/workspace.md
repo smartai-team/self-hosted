@@ -103,6 +103,12 @@ The [Smart AI Teams Community License](../LICENSE.md) permits free internal busi
 
 Open **Agent Computer** in the workspace. Pairing creates a device key for one control surface for 15 minutes. The companion and extension send your task and the selected app or tab’s control labels to the lightweight planner using your workspace OpenAI key. The device shows the proposed press or field replacement before you apply it. In Chat, enable actions and ask the agent to hand a task to a paired Mac or browser. Click **Pick up chat task** on the device to load it. **Mark task finished** reports completion to the workspace. A handoff alone performs no input. Each proposed step makes a billable model request. Close the panel for manual control. **Disconnect** in the workspace revokes the pairing key. Restarting the workspace also ends its control sessions.
 
+### Reviewing a sequence
+
+For accessible controls, **Apply action** sends one input. **Apply and request next step** also shares the updated control labels and up to eight recent action summaries for one more billable proposal. You review every new action. Continuation stays in the same browser document and URL or the same Mac window and title. After navigation, check the destination and request a fresh step. For private forms, take over manually. Window images always require a separate preview and sharing decision.
+
+Approvals expire within 90 seconds. **Discard** clears a proposal. **Stop waiting** ignores late responses. It cannot undo input or cancel model charges already incurred. The device shows actions sent, so check the app for the actual result. Use **Refresh status** in the workspace to check task pickup, expiry and remaining requests out of 30 per pairing.
+
 ### Mac desktop
 
 Build the native companion on a Mac with Xcode installed.

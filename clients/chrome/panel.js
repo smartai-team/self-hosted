@@ -1,20 +1,55 @@
 const $ = (id) => document.getElementById(id);
-let completed = [];
+let completed = [],
+  applied = 0,
+  scope;
+let handoffRun, request;
+function forgetSteps() {
+  completed = [];
+  applied = 0;
+  scope = null;
+  $("steps").textContent = "";
+  $("history").hidden = true;
+}
+function render(busy = false) {
+  $("origin").textContent = connection?.origin || "Pair workspace";
+  $("connect").disabled = busy;
+  $("disconnect").hidden = !connection;
+  $("next").disabled =
+    $("handoff").disabled =
+    $("finish").disabled =
+      busy || !connection;
+  $("apply").hidden = !pending;
+  $("notice").hidden = $("continue").hidden =
+    !pending || !pending.result.remaining;
+  $("stop").hidden = !pending && !busy;
+  $("stop").textContent = busy ? "Stop waiting" : "Discard";
+  $("finish").hidden = !handoffRun;
+}
 let epoch = 0,
   pending,
   connection;
 function reset() {
   epoch++;
   pending = null;
-  $("apply").hidden = true;
+  request?.abort();
+  request = null;
+  render();
   $("review").textContent = "";
 }
 function message(s) {
   $("status").textContent = s;
 }
+function start(status) {
+  reset();
+  request = new AbortController();
+  render(true);
+  message(status);
+  return epoch;
+}
 async function post(path, body) {
   const r = await fetch(connection.origin + "/api/computer/" + path, {
     method: "POST",
+    signal: request.signal,
     redirect: "error",
     credentials: "omit",
     headers: {
@@ -24,16 +59,29 @@ async function post(path, body) {
     body: JSON.stringify(body),
   });
   const res = await r.json();
-  if (!r.ok) throw Error(res.error || "Workspace request failed");
+  if (!r.ok) {
+    const reason = {
+      PROPOSAL_STALE: "Approval expired. Request a new step.",
+      SESSION_EXPIRED: "Pair again with a fresh key from Agent Computer.",
+      SESSION_BUSY_OR_LIMIT:
+        "The workspace is busy or out of steps. Refresh session status in Agent Computer.",
+      NO_PENDING_TASK: "No chat task is waiting for this pairing.",
+      TASK_CHANGED: "The chat task changed. Pick it up again.",
+    }[res.error];
+    throw Error(reason || "Workspace request failed.");
+  }
   return res;
 }
-function controls(mode, nonce, action) {
+function controls(mode, nonce, action, expectedURL, continuing) {
   const selector =
     "button,a[href],input:not([type]),input[type=text],input[type=search],textarea,select,[role=button]";
   function describe(e, id) {
     if (
       !e.isConnected ||
-      !e.checkVisibility() ||
+      !e.checkVisibility({ opacityProperty: true, visibilityProperty: true }) ||
+      e.matches(
+        "input:not([type=text]):not([type=search])[type], [contenteditable]",
+      ) ||
       e.matches(":disabled,[aria-disabled=true]") ||
       e.closest("[inert],[aria-hidden=true]")
     )
@@ -62,12 +110,21 @@ function controls(mode, nonce, action) {
     return {
       id,
       label,
-      role: e.getAttribute("role") || e.localName,
+      role: (e.getAttribute("role") || e.localName).slice(0, 70),
       write,
       press: !write && e.matches("button,a[href],[role=button]"),
     };
   }
   if (mode === "observe") {
+    if (expectedURL !== location.href || document.visibilityState !== "visible")
+      throw Error("The tab changed. Request a new step.");
+    if (
+      continuing &&
+      document.querySelector(
+        'input[type=password], [autocomplete*="password" i], [autocomplete*="cc-" i], [autocomplete*="one-time" i], [autocomplete*="webauthn" i]',
+      )
+    )
+      throw Error("Check this form manually before requesting a new step.");
     const nodes = [],
       items = [];
     for (const e of document.querySelectorAll(selector)) {
@@ -91,7 +148,12 @@ function controls(mode, nonce, action) {
   }
   const previous = globalThis.satReviewedTab;
   delete globalThis.satReviewedTab;
-  if (!previous || previous.nonce !== nonce || previous.href !== location.href)
+  if (
+    !previous ||
+    previous.nonce !== nonce ||
+    previous.href !== location.href ||
+    document.visibilityState !== "visible"
+  )
     throw Error("The tab changed. Request a new step.");
   const node = previous.nodes[action.target],
     expected = previous.items[action.target];
@@ -107,6 +169,11 @@ function controls(mode, nonce, action) {
   if (action.kind === "press") node.click();
   else if (action.kind === "write") {
     node.focus();
+    if (
+      location.href !== previous.href ||
+      JSON.stringify(describe(node, action.target)) !== JSON.stringify(expected)
+    )
+      throw Error("The field changed on focus. Request a new step.");
     const proto =
       node instanceof HTMLTextAreaElement
         ? HTMLTextAreaElement.prototype
@@ -123,18 +190,21 @@ async function tab() {
     throw Error("Choose a website tab first.");
   return t;
 }
-async function script(id, args) {
+async function script(id, args, documentId) {
   const [r] = await chrome.scripting.executeScript({
-    target: { tabId: id },
+    target: documentId
+      ? { tabId: id, documentIds: [documentId] }
+      : { tabId: id },
     func: controls,
     args,
   });
   if (!r?.result) throw Error("The target changed. Request a fresh step.");
-  return r.result;
+  return r;
 }
 $("connect").onclick = async () => {
+  const serial = start("Connecting…");
   try {
-    reset();
+    const token = $("key").value;
     const u = new URL($("address").value);
     if (
       u.username ||
@@ -157,124 +227,190 @@ $("connect").onclick = async () => {
       }))
     )
       throw Error("Workspace access was declined.");
-    connection = { origin: u.origin, token: $("key").value };
+    if (serial !== epoch) return;
+    connection = { origin: u.origin, token };
     await chrome.storage.session.set({ connection });
-    $("next").disabled = false;
-    message("Connected.");
+    if (serial === epoch) {
+      $("workspace").open = false;
+      message("Pairing saved. Request a step to verify it.");
+    }
   } catch (e) {
-    message(e.message);
+    if (serial === epoch) message(e.message);
+  } finally {
+    if (serial === epoch) render();
   }
 };
-$("next").onclick = async () => {
-  reset();
-  const serial = epoch;
-  $("next").disabled = true;
+
+async function suggest(previous) {
+  const task = $("task").value.trim();
+  if (!task) return message("Enter a task for this tab.");
+  const serial = start("Checking this page…");
   try {
-    const t = await tab(),
-      nonce = crypto.randomUUID();
-    const observation = await script(t.id, ["observe", nonce, null]);
+    const t = await tab();
+    if (serial !== epoch) return;
+    if (previous && (t.id !== previous.id || t.url !== previous.url))
+      throw Error(
+        "Page changed. Review the new page before requesting another step.",
+      );
+    const nonce = crypto.randomUUID();
+    const { documentId, result: observation } = await script(
+      t.id,
+      ["observe", nonce, null, t.url, Boolean(previous)],
+      previous?.documentId,
+    );
+    if (serial !== epoch) return;
+    if (
+      !documentId ||
+      observation.app !== new URL(t.url).origin ||
+      (previous && previous.documentId !== documentId)
+    )
+      throw Error("Document changed. Request a new step.");
+    if (scope?.documentId !== documentId || scope.url !== t.url) forgetSteps();
+    scope = { documentId, url: t.url };
+    if (!observation.elements.length)
+      throw Error(
+        "No supported controls in view. Scroll or take over manually.",
+      );
+    message("Requesting step " + (applied + 1) + "…");
     const result = await post("next", {
       surface: "browser",
-      task: $("task").value,
+      task,
       ...observation,
       completed,
     });
     if (epoch !== serial) return;
     if (result.action.kind === "done") {
-      message(result.action.message);
+      message("Planner stopped. " + result.action.message);
       return;
     }
     const el = observation.elements[result.action.target];
-    if (!el || !el[result.action.kind]) throw Error("Unknown target.");
-    pending = { id: t.id, nonce, result, label: el.role + " " + el.label };
+    const { kind, text } = result.action;
+    if (
+      !["press", "write"].includes(kind) ||
+      !el?.[kind] ||
+      (kind === "write" &&
+        (!text || typeof text !== "string" || text.length > 2000))
+    )
+      throw Error("Unknown action or target.");
+    const label = el.role + " " + el.label;
+    const summary = (kind + " " + label).slice(0, 240);
+    pending = { id: t.id, url: t.url, documentId, nonce, result, summary };
     $("review").textContent =
-      observation.app +
+      "Step " +
+      (applied + 1) +
       " · " +
-      result.action.kind +
-      " " +
-      el.role +
-      " " +
-      el.label +
-      (result.action.kind === "write"
-        ? "\nReplace contents with: " + result.action.text
-        : "");
-    $("apply").hidden = false;
-    message("");
+      observation.app +
+      "\n" +
+      (kind === "write" ? "Replace " : "Press ") +
+      label +
+      (kind === "write" ? "\nNew contents: " + text : "");
+    message(
+      completed.at(-1) === summary
+        ? "Same control as last time. Check the page before repeating."
+        : "Review this action. Approval expires within 90 seconds.",
+    );
   } catch (e) {
-    message(e.message);
+    if (serial === epoch) message(e.message);
   } finally {
-    $("next").disabled = !connection;
+    if (serial === epoch) render();
   }
-};
-$("apply").onclick = async () => {
+}
+async function apply(again) {
   const p = pending;
-  reset();
   if (!p) return;
-  const serial = epoch;
+  const serial = start("Checking your approval…");
   try {
-    if ((await tab()).id !== p.id) throw Error("The selected tab changed.");
+    const t = await tab();
+    if (epoch !== serial) return;
+    if (t.id !== p.id || t.url !== p.url)
+      throw Error("The selected tab changed.");
     await post("apply", { id: p.result.id });
-    if (epoch !== serial || (await tab()).id !== p.id) return;
-    await script(p.id, ["apply", p.nonce, p.result.action]);
-    completed.push(p.result.action.kind + " " + p.label);
-    completed = completed.slice(-8);
-    message("Action applied.");
+    const current = await tab();
+    if (epoch !== serial) return;
+    if (current.id !== p.id || current.url !== p.url)
+      throw Error("The selected tab changed.");
+    // Once input is dispatched it cannot be cancelled. Never retry an uncertain action.
+    $("stop").hidden = true;
+    await script(p.id, ["apply", p.nonce, p.result.action], p.documentId);
+    if (epoch !== serial) return;
+    completed = [...completed, p.summary].slice(-8);
+    applied++;
+    $("history").hidden = false;
+    $("progress").textContent = "Actions sent for this task · " + applied;
+    $("steps").textContent = completed.join("\n");
+    message("Action sent. Check the page for the result.");
+    if (again) {
+      render(true);
+      await new Promise((resolve) => setTimeout(resolve, 400));
+      if (epoch === serial) await suggest(p);
+    }
   } catch (e) {
-    message(e.message);
+    if (serial === epoch)
+      message(e.message + " Check the page before retrying.");
+  } finally {
+    if (serial === epoch) render();
   }
+}
+$("next").onclick = () => suggest();
+$("apply").onclick = () => apply(false);
+$("continue").onclick = () => apply(true);
+$("stop").onclick = () => {
+  reset();
+  message(
+    "Stopped. No further steps will be requested. Check the page for any input already sent.",
+  );
 };
 $("task").oninput = () => {
-  completed = [];
+  handoffRun = null;
+  forgetSteps();
   reset();
+  message("");
 };
-for (const id of ["address", "key"])
-  $(id).oninput = () => {
-    reset();
-    connection = null;
-    $("next").disabled = true;
-    chrome.storage.session.remove("connection");
-  };
-$("disconnect").onclick = async () => {
+function disconnect() {
+  connection = handoffRun = null;
+  $("workspace").open = true;
+  forgetSteps();
   reset();
-  connection = null;
-  $("key").value = "";
-  $("next").disabled = true;
-  await chrome.storage.session.remove("connection");
   message("Disconnected.");
+  return chrome.storage.session.remove("connection");
+}
+$("address").oninput = () => {
+  $("key").value = "";
+  return disconnect();
 };
-({ connection } = await chrome.storage.session.get("connection"));
-if (connection) {
+$("key").oninput = disconnect;
+$("disconnect").onclick = () => {
+  $("key").value = $("task").value = "";
+  return disconnect();
+};
+async function handoff(finish) {
+  if (!connection || (finish && !handoffRun)) return;
+  const serial = start(finish ? "Marking finished…" : "Picking up task…");
+  try {
+    const job = await post("handoff", finish ? { finish: handoffRun } : {});
+    if (serial !== epoch) return;
+    forgetSteps();
+    handoffRun = finish ? null : job.run;
+    if (!finish) $("task").value = job.task;
+    message(
+      finish
+        ? "Marked finished in the workspace."
+        : "Task loaded. Review it and request a step when ready.",
+    );
+  } catch (e) {
+    if (serial === epoch) message(e.message);
+  } finally {
+    if (serial === epoch) render();
+  }
+}
+$("handoff").onclick = () => handoff(false);
+$("finish").onclick = () => handoff(true);
+render();
+const saved = await chrome.storage.session.get("connection");
+if (saved.connection && !epoch) {
+  connection = saved.connection;
+  $("workspace").open = false;
   $("address").value = connection.origin;
   $("key").value = connection.token;
-  $("next").disabled = false;
+  render();
 }
-
-let handoffRun;
-$("handoff").onclick = async () => {
-  if (!connection) {
-    message("Connect your workspace first.");
-    return;
-  }
-  try {
-    const job = await post("handoff", {});
-    reset();
-    completed = [];
-    handoffRun = job.run;
-    $("task").value = job.task;
-    $("finish").hidden = false;
-    message("Task loaded. Review it and request a step when ready.");
-  } catch (e) {
-    message(e.message);
-  }
-};
-$("finish").onclick = async () => {
-  try {
-    await post("handoff", { finish: handoffRun });
-    handoffRun = null;
-    $("finish").hidden = true;
-    reset();
-    message("Marked finished in the workspace.");
-  } catch (e) {
-    message(e.message);
-  }
-};
