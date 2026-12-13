@@ -1,0 +1,9 @@
+.sf-runtime-flow { padding: 0; margin: 0; display: flex; gap: 6px; list-style: none; }
+.sf-runtime-flow li { display: flex; align-items: center; gap: 6px; flex: 1 0 7rem; min-width: 0; }
+.sf-flow-node-frame { position: relative; display: flex; flex: 1; align-self: stretch; min-width: 0; border-radius: 13px; }
+.sf-flow-node { display: flex; flex: 1; align-self: stretch; flex-direction: column; gap: 5px; min-width: 0; border: 1px solid var(--atelier-border); border-radius: 13px; padding: 10px; background: var(--sf-tile); overflow-wrap: anywhere; }
+.sf-flow-node-icon { display: grid; place-items: center; width: 31px; height: 31px; border-radius: 9px; background: color-mix(in srgb, var(--atelier-primary) 23%, var(--sf-panel)); color: var(--sf-text); }
+.sf-runtime-flow :is([data-phase="evaluate"], [data-phase="review"], [data-phase="done"]) .sf-flow-node-icon { background: color-mix(in srgb, var(--atelier-success) 24%, var(--sf-panel)); }
+.sf-runtime-flow [data-active="true"] .sf-flow-node { border-color: var(--atelier-primary); }
+.sf-flow-live { color: var(--sf-positive-text); font-size: .72rem; }
+.sf-flow-arrow { color: var(--sf-muted); flex: none; }

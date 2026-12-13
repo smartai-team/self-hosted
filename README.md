@@ -4,6 +4,7 @@
   <a href="#quick-start"><strong>Quick start</strong></a> &nbsp; · &nbsp;
   <a href="#try-a-workflow">Example workflow</a> &nbsp; · &nbsp;
   <a href="docs/workspace.md">Workspace guide</a> &nbsp; · &nbsp;
+  <a href="clients/apple">Mac and iOS source</a> &nbsp; · &nbsp;
   <a href="https://smartaiteam.com/">Smart AI Teams Cloud ↗</a>
 </p>
 
@@ -42,6 +43,12 @@ Running on a remote server? Open an SSH tunnel from your computer with `ssh -L 3
 > [!NOTE]
 > Self-hosting is free for personal and internal business use. You pay for your server and model usage. Your workspace stores history locally and sends relevant prompts and file contents to your AI provider.
 
+## Choose your client
+
+Use your web browser or [build the Mac, iPhone and iPad apps](clients/apple). Choose Cloud sign-in or **Open self-hosted workspace**. On your phone you’ll need the HTTPS address of your server. The Apple apps show the self-hosted web workspace in an isolated WebKit view.
+
+**Preview scope.** This single-owner edition shares Cloud’s design system, controls, navigation artwork and board columns. You can drag tasks between columns, arrange Factory steps, preview generated pages and browse generated images. Chat history is organized by runs. The complete Cloud team editor, collaborative chat, project IDE, media canvas, hosted connector catalog and managed OAuth are outside this release. [See what is shared and how to verify it](packages/ui).
+
 ## Try a workflow
 
 Turn a few facts into a launch email. Each role receives the previous step’s work, and you can reuse the workflow with a different brief.
@@ -54,7 +61,7 @@ Draft | writer | Turn the facts into a launch email.
 Polish | editor | Cut the email to 80 words.
 ```
 
-Return to **Workspace**, choose **Chat**, and enable **Allow this chat** for this message. Paste the following into **Brief** and click **Run**.
+Open **Chat** and enable **Allow edits** for this message. Paste the following into **Message** and click **Run**.
 
 ```text
 /run Launch email

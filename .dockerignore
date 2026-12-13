@@ -9,3 +9,12 @@
 !app/**
 !LICENSE.md
 !THIRD_PARTY_NOTICES.md
+!packages/ui/
+!packages/ui/**
+!clients/
+!clients/apple/
+!clients/apple/Smart AI Teams/
+!clients/apple/Smart AI Teams/Fonts/
+!clients/apple/Smart AI Teams/Fonts/*.ttf
+!clients/apple/Licenses/
+!clients/apple/Licenses/*.txt

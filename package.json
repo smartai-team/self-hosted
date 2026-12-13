@@ -5,9 +5,10 @@
   "type": "module",
   "license": "SEE LICENSE IN LICENSE.md",
   "scripts": {
-    "build": "tsc -p tsconfig.json",
+    "build": "npm run build:core && node packages/ui/bundle.mjs",
     "test": "node --import tsx --test packages/workspace/*/*.test.ts app/*.test.mjs",
-    "start": "node app/server.mjs"
+    "start": "node app/server.mjs",
+    "build:core": "tsc -p tsconfig.json"
   },
   "exports": {
     "./*": {
@@ -26,6 +27,13 @@
   },
   "devDependencies": {
     "@types/node": "24.10.1",
+    "@types/react": "^19.3.3",
+    "@types/react-dom": "^19.3.0",
+    "esbuild": "^0.28.2",
+    "postcss": "^8.5.35",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1",
+    "tailwindcss": "^3.4.19",
     "tsx": "4.23.15",
     "typescript": "5.9.3"
   }

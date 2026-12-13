@@ -10,12 +10,17 @@ import {
   runtimeLabels,
 } from "../dist/runtime/engines.js";
 import { openWorkspace } from "./store.mjs";
-import { acceptsSmsRelay } from "./integrations.mjs";
+import { acceptsSmsRelay, connectorNames } from "./integrations.mjs";
 import { workspaceOperations } from "./operations.mjs";
 import { execute } from "./actions.mjs";
 
 const hash = (value) => createHash("sha256").update(value).digest();
 const staticFiles = new Map([
+  ...["dashboard","chat","build","imagine","factory"].map(path => ["/"+path,["workspace.html","text/html"]]),
+  ...["tasks","agents","factories","artifacts","automations","workflows","pulses","skills","connectors"].map(path => ["/"+path,["operations.html","text/html"]]),
+  ["/ui.js", ["workspace.js","text/javascript",true]],
+  ...["Inter","PlusJakartaSans","PlayfairDisplay"].map(f=>["/"+f+".ttf",[f+".ttf","font/ttf",true]]),
+  ["/logo.png", ["logo.png","image/png",true]],
   ["/", ["workspace.html", "text/html"]],
   ["/operations", ["operations.html", "text/html"]],
   ["/operations.js", ["operations.js", "text/javascript"]],
@@ -23,7 +28,7 @@ const staticFiles = new Map([
   ["/computer.js", ["computer.js", "text/javascript"]],
   ["/settings", ["workspace.html", "text/html"]],
   ["/workspace.js", ["workspace.js", "text/javascript"]],
-  ["/workspace.css", ["workspace.css", "text/css"]],
+  ["/workspace.css", ["workspace.css", "text/css",true]],
 ]);
 const uuid =
   /^[a-f0-9]{8}-[a-f0-9]{4}-4[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$/i;
@@ -134,7 +139,7 @@ export function startWorkspace(env = process.env) {
     res.setHeader("Referrer-Policy", "no-referrer");
     res.setHeader(
       "Content-Security-Policy",
-      "default-src 'none'; script-src 'self'; style-src 'self'; connect-src 'self'; img-src 'self'; frame-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'",
+      "default-src 'none'; script-src 'self'; style-src 'self'; connect-src 'self'; img-src 'self' data:; font-src 'self'; frame-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'",
     );
     try {
       const path = new URL(req.url, "http://localhost").pathname;
@@ -169,12 +174,16 @@ export function startWorkspace(env = process.env) {
       }
 
       if (req.method === "GET" && staticFiles.has(path)) {
-        const [name, type] = staticFiles.get(path);
+        const [name, type, compiled] = staticFiles.get(path);
         const data = await readFile(
-          new URL("./public/" + name, import.meta.url),
+          new URL((compiled ? "../dist/web/" : "./public/") + name, import.meta.url),
         );
         res.writeHead(200, { "Content-Type": type + "; charset=utf-8" });
         return res.end(data);
+      }
+      if (req.method === "GET" && path === "/api/connector-names") {
+        try { return reply(200, { names: await connectorNames(env.SAT_CONNECTORS_FILE) }); }
+        catch { return reply(503, { error: "CONNECTOR_CONFIG_UNAVAILABLE" }); }
       }
       if (req.method === "GET" && path === "/api/operations")
         return reply(200, { entries: operations.list(), schedules: workspace.db.prepare("SELECT * FROM timers ORDER BY next").all() });

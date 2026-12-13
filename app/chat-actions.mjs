@@ -102,7 +102,7 @@ export function registerChatActions(db, run, register, writable) {
   const task = {
     name,
     body: z.string().max(6000),
-    status: z.enum(["open", "doing", "done"]),
+    status: z.enum(["open", "doing", "blocked", "review", "needs_approval", "done"]),
   };
   const artifact = { name, body: z.string().min(1).max(24000) };
   const schedule = {

@@ -12,7 +12,7 @@ export const operationSchema = z.discriminatedUnion("kind", [
     kind: z.literal("task"),
     name,
     body: z.string().max(6000),
-    status: z.enum(["open", "doing", "done"]),
+    status: z.enum(["open", "doing", "blocked", "review", "needs_approval", "done"]),
   }),
   z.strictObject({
     kind: z.literal("artifact"),

@@ -1,4 +1,26 @@
 const $ = (id) => document.getElementById(id);
+const category = location.pathname.slice(1);
+const defaults = {
+ tasks:["task","Tasks"],agents:["delegation","Agents"],artifacts:["artifact","Artifacts"],
+ factories:["factory","Factories"],automations:["workflow","Automations"],workflows:["workflow","Workflows"],
+ pulses:["pulse","Pulses"],skills:["skill","Skills"],connectors:["connector","Connectors"]
+};
+const preset=Object.hasOwn(defaults,category)?defaults[category]:undefined;
+if(preset){
+ $("work-title").textContent=preset[1];
+ $("kind").value=preset[0];
+ $("kind").closest("label").hidden=category!=="automations";
+ const help={agents:"Define an agent handoff by role and give it instructions.",connectors:"Enter the name of a connector configured on your server. Secrets stay on the server.",factories:"Give each step a name, agent role, and instructions. Each agent receives the previous output.",automations:"Save a workflow or choose a pulse, then set an interval on the saved item."};
+ $("work-context").textContent=help[category]||"";
+  if(category==="agents"){
+    $("slug").placeholder="researcher";
+    $("body").placeholder="What should this agent do when another agent hands off a brief?";
+  }
+  if(category==="factories"){
+  const link=document.createElement("a");link.href="/factory";link.textContent="Run the built-in Factory";$("work-context").append(" ",link);
+ }
+}
+const visualSteps=category==="workflows"||category==="factories";
 let editing;
 let newEntryID = crypto.randomUUID();
 async function api(action, payload) {
@@ -33,14 +55,27 @@ function configure() {
         ? "Configured connector name"
         : "Delegate role";
   $("slug-label").hidden = !["skill", "delegation", "connector"].includes(kind);
-  $("body-label").hidden = ["skill", "connector"].includes(kind);
+  $("body-label").hidden = visualSteps || ["skill", "connector"].includes(kind);
   $("state-label").hidden = kind !== "task";
   $("publish-label").hidden = kind !== "artifact";
+  if (kind==="connector" && !$("connector-names")) {
+    const options=document.createElement("datalist");options.id="connector-names";$("slug-label").append(options);
+    fetch("/api/connector-names").then(async r=>{
+      if(!r.ok) throw Error("Connector configuration unavailable.");
+      const {names}=await r.json();
+      for(const name of names) options.append(new Option(name,name));
+      if(!names.length && category==="connectors")$("status").textContent="No configured connectors yet. Mount your credentials file on the server to get started.";
+    }).catch(report);
+  }
+  if(kind==="connector") $("slug").setAttribute("list","connector-names");
+  else $("slug").removeAttribute("list");
 }
 function reset() {
   editing = undefined;
   newEntryID = crypto.randomUUID();
   $("editor").reset();
+  if(visualSteps){$("steps-json").value="";window.dispatchEvent(new CustomEvent("sat:steps"));}
+  if(preset) $("kind").value=preset[0];
   $("kind").disabled = false;
   $("cancel").hidden = true;
   configure();
@@ -52,6 +87,12 @@ function value() {
     name = $("name").value,
     body = $("body").value;
   if (["workflow", "factory"].includes(kind)) {
+    if(visualSteps){
+      const steps=JSON.parse($("steps-json").value||"[]");
+      const incomplete=steps.findIndex(step=>!step.name.trim() || !step.instructions.trim() || !/^[a-z0-9][a-z0-9_-]{0,63}$/.test(step.agent));
+      if(incomplete>=0 || !steps.length)throw Error("Complete step "+(Math.max(0,incomplete)+1)+" with a lowercase role, name and instructions.");
+      return {kind,name,steps};
+    }
     const steps = body
       .trim()
       .split("\n")
@@ -107,6 +148,7 @@ function button(text, fn) {
 }
 function edit(row) {
   editing = row;
+  if(visualSteps){$("steps-json").value=JSON.stringify(row.steps);window.dispatchEvent(new CustomEvent("sat:steps",{detail:row.steps}));}
   $("kind").value = row.kind;
   $("kind").disabled = true;
   configure();
@@ -125,10 +167,16 @@ function edit(row) {
   $("name").focus();
 }
 async function load() {
+  if (category==="tasks") {
+    $("editor").hidden=true;
+    window.dispatchEvent(new Event("sat:refresh-tasks"));
+    return;
+  }
   const data = await api("");
   $("entries").replaceChildren();
   $("timers").replaceChildren();
   for (const row of data.entries) {
+    if (preset && (category==="automations" ? ["task","artifact"].includes(row.kind) : row.kind!==preset[0])) continue;
     const block = document.createElement("article"),
       title = document.createElement("h3");
     title.textContent = row.name + " · " + (row.status ?? row.kind);
@@ -136,12 +184,24 @@ async function load() {
       title,
       button("Edit", () => edit(row)),
       button("Delete", async () => {
-        if (!confirm("Delete " + row.name + " and its schedules?")) return;
+        if (!await window.satConfirm("Delete " + row.name + " and its schedules?")) return;
         await api("delete", { id: row.id, revision: row.revision });
         if (editing?.id === row.id) reset();
         await load();
       }),
     );
+    if(row.kind==="delegation"){
+      const role=document.createElement("p");role.textContent="@"+row.agent+" · "+row.instructions;title.after(role);
+    }
+    if(row.kind==="factory" || row.kind==="workflow"){
+      const list=document.createElement("ol");
+      for(const step of row.steps){
+        const li=document.createElement("li");
+        li.textContent=step.name+" · @"+step.agent;
+        list.append(li);
+      }
+      title.after(list);
+    }
     if (row.published) {
       const link = document.createElement("a");
       link.href = "/published/" + row.id;
@@ -169,7 +229,7 @@ async function load() {
         interval,
         button("Start recurring schedule", async () => {
           if (
-            !confirm(
+            !await window.satConfirm(
               "Run this brief every " +
                 interval.value +
                 " minutes using your provider account?",
@@ -192,9 +252,13 @@ async function load() {
         }),
       );
     }
+    if(row.kind==="task" || row.kind==="artifact"){
+      const detail=document.createElement("p"); detail.textContent=row.body; title.after(detail);
+    }
     $("entries").append(block);
   }
   for (const timer of data.schedules) {
+    if (preset && category!=="automations" && !data.entries.some(e=>e.id===timer.operation && e.kind===preset[0])) continue;
     const line = document.createElement("p");
     line.textContent =
       (data.entries.find((e) => e.id === timer.operation)?.name ?? "") +
@@ -213,4 +277,22 @@ async function load() {
   }
 }
 configure();
-load().catch(report);
+if(preset && ["task","artifact"].includes(preset[0])){
+ $("timers").previousElementSibling.hidden=true;
+ $("timers").hidden=true;
+}
+if(category==="tasks") {
+  $("entries").hidden=true;
+  $("entries").previousElementSibling.hidden=true;
+  $("editor").hidden=true;
+  function begin(detail){
+    reset();
+    $("editor").hidden=false;
+    $("cancel").hidden=false;
+    if(detail?.id)edit(detail);
+    else $("task-state").value=detail?.status||"open";
+    $("name").focus();
+  }
+  window.addEventListener("sat:task-form",event=>begin(event.detail));
+  $("cancel").onclick=()=>{reset();$("editor").hidden=true};
+} else load().catch(report);

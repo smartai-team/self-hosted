@@ -40,3 +40,17 @@ export function acceptsSmsRelay(header, env) {
   const hash = (value) => createHash("sha256").update(value).digest();
   return timingSafeEqual(hash(header || ""), hash("Bearer " + key));
 }
+
+// Return only operator-defined aliases. Never pass endpoint URLs or secrets into the UI.
+export async function connectorNames(configPath) {
+  if (!configPath) return [];
+  const config=JSON.parse(await readFile(configPath,"utf8"));
+  if(!config || typeof config!=="object" || Array.isArray(config)) throw Error("CONNECTOR_CONFIG_INVALID");
+  return Object.keys(config).filter(name=>{
+    if(!/^[a-z0-9][a-z0-9_-]{0,63}$/.test(name)) return false;
+    try {
+      const url=new URL(config[name].url);
+      return url.protocol==="https:" && !url.username && !url.password;
+    } catch {return false}
+  }).sort();
+}

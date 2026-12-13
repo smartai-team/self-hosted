@@ -111,7 +111,8 @@ async function load() {
   listRestarts();
   const setup = !state.runtime || location.pathname === "/settings";
   $("setup").hidden = !setup;
-  $("workspace").hidden = setup;
+  $("workspace").hidden = setup || route === "dashboard";
+  if (!setup && route === "dashboard") return;
   if (setup) {
     $("setup-title").textContent = state.runtime
       ? "Runtime settings"
@@ -143,7 +144,9 @@ async function load() {
   updateActionControl();
   $("active").textContent = runtimeName(state.runtime);
   $("runs").replaceChildren();
+  $("runs").classList.toggle("gallery",route==="imagine");
   for (const run of state.runs) {
+    if (["build","imagine","factory"].includes(route) && route === $("feature").value && run.feature !== route) continue;
     const button = document.createElement("button");
     button.textContent =
       names[run.feature] +
@@ -155,7 +158,15 @@ async function load() {
       run.status +
       " · " +
       run.prompt;
-    button.onclick = () => show(run.id).catch(report);
+    if(route==="imagine" && run.feature==="imagine" && run.status==="complete"){
+      const image=document.createElement("img");
+      image.loading="lazy";image.alt="";image.src="/api/runs/"+run.id+"/image";
+      button.prepend(image);
+    }
+    button.onclick = () => {
+      history.pushState(null, "", location.pathname+"?run="+run.id);
+      show(run.id).catch(report);
+    };
     $("runs").append(button);
   }
 }
@@ -207,6 +218,7 @@ async function show(id) {
   const title = document.createElement("h2");
   title.textContent = run.prompt;
   box.append(title);
+  box.scrollIntoView({block:"nearest"});
   if (run.status === "running") {
     $("status").textContent = "Running " + names[run.feature] + "…";
     monitoring = setTimeout(() => show(id).catch(report), 1000);
@@ -233,6 +245,25 @@ async function show(id) {
     el.src =
       "/api/runs/" + id + (run.feature === "build" ? "/preview" : "/image");
     box.append(el);
+    if(run.feature==="build"){
+      const details=document.createElement("details");
+      const title=document.createElement("summary");
+      title.textContent="Page source";
+      const code=document.createElement("textarea");
+      code.readOnly=true;code.rows=14;code.value=run.result;
+      code.setAttribute("aria-label","Page source");
+      details.append(title,code);box.append(details);
+    }else{
+      const download=document.createElement("a");
+      download.href=el.src;download.download="imagine-"+id+".png";download.textContent="Download image";box.append(download);
+    }
+    const reuse=document.createElement("button");
+    reuse.textContent="Reuse prompt";
+    reuse.onclick=async()=>{
+      if($("prompt").value && !await window.satConfirm("Replace the current draft with this prompt?"))return;
+      $("feature").value=run.feature;displayFeature();$("prompt").value=run.prompt;$("prompt").focus();
+    };
+    box.append(reuse);
   } else {
     const text = document.createElement("pre");
     text.textContent = run.result || run.error;
@@ -271,7 +302,7 @@ $("runtime-form").onsubmit = async (event) => {
         return;
       }
     }
-    location.assign("/");
+    location.assign(route==="settings" ? "/" : location.pathname);
   } catch (err) {
     report(err);
     await load();
@@ -285,7 +316,21 @@ function updateActionControl() {
   $("action-permission").hidden = !eligible;
   if (!eligible) $("allow-actions").checked = false;
 }
-$("feature").onchange = updateActionControl;
+
+const route = location.pathname.slice(1);
+const selected = ["chat","build","imagine","factory"].includes(route) ? route : "chat";
+$("feature").value = selected;
+const labels = {chat:["Chat","Message","Ask your team to work on a task…"],build:["Build","Brief","Describe the page you want to build…"],imagine:["Imagine","Image description","Describe your image…"],factory:["Run a Factory","Brief","What should your team produce?"]};
+function displayFeature(){
+  const [title,label,hint]=labels[$("feature").value];
+  $("workspace-title").textContent=title;
+  document.querySelector("#feature").closest("form").dataset.mode=$("feature").value;
+  $("brief-label").textContent=label;
+  $("prompt").placeholder=hint;
+  updateActionControl();
+}
+$("feature").onchange=displayFeature;
+displayFeature();
 let draftRequest;
 $("run-form").onsubmit = async (event) => {
   event.preventDefault();
@@ -307,6 +352,7 @@ $("run-form").onsubmit = async (event) => {
     $("allow-actions").checked = false;
     $("prompt").value = "";
     await load();
+    history.pushState(null,"",location.pathname+"?run="+run.id);
     await show(run.id);
   } catch (err) {
     report(err);
@@ -317,7 +363,13 @@ $("run-form").onsubmit = async (event) => {
 load()
   .then(() => {
     const id = new URLSearchParams(location.search).get("run");
-    if (id && /^[a-f0-9-]{36}$/i.test(id) && location.pathname === "/")
+    if (id && /^[a-f0-9-]{36}$/i.test(id) && !["dashboard","settings"].includes(route))
       return show(id);
   })
   .catch(report);
+
+window.addEventListener("popstate", () => {
+ const id=new URLSearchParams(location.search).get("run");
+ if(id && /^[a-f0-9-]{36}$/i.test(id)) show(id).catch(report);
+ else { ++displayRequest; clearTimeout(monitoring); $("detail").replaceChildren(); $("status").textContent=""; }
+});

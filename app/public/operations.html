@@ -4,17 +4,15 @@
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <title>Work &amp; automations · Smart AI Teams</title>
+    <script type="module" src="/ui.js"></script>
     <link rel="stylesheet" href="/workspace.css" />
     <script type="module" src="/operations.js"></script>
   </head>
   <body>
-    <header>
-      <a class="brand" href="/">Smart AI Teams</a>
-      <nav><a href="/">Workspace</a></nav>
-    </header>
+    <div id="navigation"></div>
     <main>
-      <h1>Work &amp; automations</h1>
-      <form id="editor">
+      <h1 id="work-title">Work &amp; automations</h1><div id="work-context"></div>
+      <div id="board"></div><form id="editor">
         <label
           >Type<select id="kind">
             <option value="task">Task</option>
@@ -32,14 +30,14 @@
           ><span id="body-title">Description</span
           ><textarea id="body" rows="4"></textarea>
         </label>
-        <label id="slug-label" hidden
+        <input id="steps-json" type="hidden"/><div id="steps"></div><label id="slug-label" hidden
           ><span id="slug-title"></span><input id="slug" maxlength="64"
         /></label>
         <label id="state-label"
           >Status<select id="task-state">
             <option value="open">Open</option>
             <option value="doing">In progress</option>
-            <option value="done">Done</option>
+            <option value="blocked">Blocked</option><option value="review">Needs QA</option><option value="needs_approval">Needs Approval</option><option value="done">Done</option>
           </select></label
         >
         <label id="publish-label" hidden

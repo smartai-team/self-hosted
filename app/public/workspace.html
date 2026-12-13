@@ -4,19 +4,14 @@
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width,initial-scale=1" />
     <title>Smart AI Teams</title>
+    <script type="module" src="/ui.js"></script>
     <link rel="stylesheet" href="/workspace.css" />
     <script type="module" src="/workspace.js"></script>
   </head>
   <body>
-    <header>
-      <a class="brand" href="/">Smart AI Teams</a>
-      <nav>
-        <a href="/operations">Work &amp; automations</a> ·
-        <a href="/computer">Agent Computer</a> ·
-        <a href="/settings">Settings</a>
-      </nav>
-    </header>
+    <div id="navigation"></div>
     <main>
+      <div id="overview"></div>
       <section id="setup" hidden>
         <h1 id="setup-title">Choose your runtime</h1>
         <form id="runtime-form">
@@ -28,6 +23,7 @@
           <button type="submit" id="save">Save runtime</button>
         </form>
       </section>
+      <div id="appearance"></div>
       <section id="restart-panel" aria-labelledby="restart-title" hidden>
         <h2 id="restart-title" tabindex="-1">Runs using a previous runtime</h2>
         <div id="restart-list"></div>
@@ -50,11 +46,12 @@
       </dialog>
       <section id="workspace" hidden>
         <div class="heading">
-          <h1>Workspace</h1>
+          <h1 id="workspace-title">Chat</h1>
           <a id="active" href="/settings"></a>
         </div>
+        <div id="creation-title"></div><article id="detail"></article>
         <form id="run-form">
-          <label for="feature">Feature</label
+          <label for="feature">Create</label
           ><select id="feature">
             <option value="chat">Chat</option>
             <option value="build">Build</option>
@@ -62,16 +59,15 @@
             <option value="factory">Factory</option>
           </select>
           <label id="action-permission" hidden
-            ><input id="allow-actions" type="checkbox" /> Allow this chat to
-            edit tasks and drafts, request computer help and start runs using my AI key. Public links and recurring schedules require a separate review.</label
+            ><input id="allow-actions" type="checkbox" /> Allow edits, computer requests and paid runs with my key. Publishing and schedules still require review.</label
           >
-          <label for="prompt">Brief</label
+          <label for="prompt" id="brief-label">Brief</label
           ><textarea id="prompt" rows="4" maxlength="6000" required></textarea
-          ><button id="submit" type="submit">Run</button>
+          ><div id="run-button"><button id="submit" type="submit">Run</button></div>
         </form>
-        <h2>Recent runs</h2>
+        <h2 id="recent-title">Recent runs</h2>
         <div id="runs"></div>
-        <article id="detail"></article>
+
       </section>
       <p role="status" id="status" aria-live="polite"></p>
     </main>

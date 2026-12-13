@@ -99,8 +99,8 @@ try {
   const pulse = page.locator("article").filter({ hasText: "Morning check" });
   await pulse.locator("textarea").fill("Workspace summary");
   await pulse.locator('input[type="number"]').fill("60");
-  page.once("dialog", (dialog) => dialog.accept());
   await pulse.getByRole("button", { name: "Start recurring schedule" }).click();
+  await page.getByRole("dialog").getByRole("button",{name:"Confirm"}).click();
   await page.getByRole("button", { name: "Stop schedule" }).click();
   await page
     .getByRole("button", { name: "Stop schedule" })
