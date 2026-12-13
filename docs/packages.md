@@ -39,3 +39,32 @@ Copy [catalog.json](example-modules/catalog.json) as a template. Each entry has 
 - For compatibility only, libraries without `catalog.json` still permit copying standalone root-level Python modules through `sat_install_module`. Those copies become editable project files without version checks. Keep root-level Python files out of a versioned library. Use `{"packages":[]}` to revoke all catalog entries while keeping legacy installs disabled.
 
 To verify both examples locally with no model or service calls, run `node --test app/packages.test.mjs` after installing the application dependencies.
+
+## Import a reviewed local archive
+
+Operators can add a dependency-free Python wheel or npm tarball with [the offline importer](../tools/import_package.py). Run it on the host with Python 3.10 or later on Linux or macOS. It uses the standard library. It never contacts a registry, runs a package manager, executes package code or installs into the host environment. There is no agent or HTTP endpoint for this operation.
+
+Review the source, provenance and license before approving a release. Get its expected lowercase SHA-256 from a trusted release record. Computing a digest from an untrusted download alone cannot establish trust. Keep license notices and that record separately. The importer copies only source files.
+
+Use an existing versioned library or create an empty directory. Only the operator should have write access to the library and its parent directories. Use a local filesystem and avoid concurrent manual changes. From the repository root, replace the example paths, names and versions and set the two digest variables to your independently verified values.
+
+```sh
+mkdir -p "$HOME/sat-modules"
+python3 -I -B tools/import_package.py /reviewed/sample-1.0.0-py3-none-any.whl \
+  --library "$HOME/sat-modules" --name sample --version 1.0.0 \
+  --sha256 "$WHEEL_SHA256"
+python3 -I -B tools/import_package.py /reviewed/chartmath-2.1.0.tgz \
+  --library "$HOME/sat-modules" --name chartmath --version 2.1.0 \
+  --sha256 "$NPM_SHA256"
+```
+
+A successful command prints the language, name, version, archive digest and file count. Retain this receipt. The library gets one folder per version and a SHA-256 for each source in `catalog.json`. An exclusive directory lock serializes importer invocations. The catalog is replaced last. Existing versions and source directories cannot be overwritten. If interrupted, inspect the catalog and any unlisted version directory before retrying. Keep an empty catalog with `{"packages":[]}` when revoking the final version.
+
+Mount the **library directory** read-only as `/modules` following the Compose example above, replacing the example directory. Verify that UID 1000 can read it. For direct Node, point `SAT_MODULE_LIBRARY` at the library. The agent still needs project permission to discover, install or run these packages. Ask it to list packages, install the exact approved version and test a known calculation inside the sandbox. A successful import checks packaging and integrity. Runtime compatibility and behavior still require testing.
+
+### Supported archive subset
+
+- **Python** accepts a ZIP wheel with matching `name-version.dist-info` metadata, wheel format 1.0, purelib true and a single `py3-none-any` tag. Use the exact distribution and import name with the same case. Include either `name.py` or `name/__init__.py` and related Python sources. Entry points, dependency declarations, dynamic metadata, data files, binary extensions and complex metadata layouts are unsupported.
+- **JavaScript** accepts a single gzip stream in a `.tgz` or `.tar.gz` file containing ordinary tar entries beneath `package/`. Use `package.json` with `"type":"module"`, an `index.js` entry point and relative imports ending in `.js`. Any declared main, module or exports target must be the simple index path. Lifecycle scripts, binaries, dependency installation, bundled modules, scoped names, extended tar headers and alternate entry points are unsupported. Development dependencies are ignored.
+- The importer requires exact names and versions under the catalog rules above. Each archive and expanded payload is limited to 1 MiB, with up to 96 members and 64,000 bytes per member, including metadata. The catalog and sandbox limits still apply. Files must be UTF-8. Links, devices, unsafe paths, duplicates and unsupported formats are rejected. Metadata validation cannot detect malicious source or guarantee compatible imports.
+- Run `python3 -I -B tools/test_import_package.py -v` with the application's Node dependencies available to test rejection cases and run both synthetic packages in the actual isolated runtimes. No model credentials are needed.
