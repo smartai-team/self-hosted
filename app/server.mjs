@@ -59,7 +59,12 @@ export function startWorkspace(env = process.env) {
   const files=project(workspace.db);
   const memory=chatMemory(workspace.db);
   const reviews = chatActions(workspace.db);
-  const router = createRuntimeRouter(env);
+  workspace.db.exec("CREATE TABLE IF NOT EXISTS daily_tokens(day TEXT PRIMARY KEY, tokens INTEGER NOT NULL)");
+  const recordTokens = workspace.db.prepare("INSERT INTO daily_tokens VALUES(date('now'), ?) ON CONFLICT(day) DO UPDATE SET tokens=tokens+excluded.tokens");
+  const router = createRuntimeRouter(env, fetch, tokens => {
+    try { recordTokens.run(tokens); }
+    catch { console.warn("daily_tokens_write_failed"); }
+  });
   const computers = computerSessions({ ...router, selectedModel:()=>{
     const state=workspace.settings();
     if(state.runtime==="lightweight"&&state.modelId)return state.modelId;
@@ -233,7 +238,11 @@ export function startWorkspace(env = process.env) {
         catch { return reply(503, { error: "CONNECTOR_CONFIG_UNAVAILABLE" }); }
       }
       if (req.method === "GET" && path === "/api/operations")
-        return reply(200, { entries: operations.list(), schedules: workspace.db.prepare("SELECT * FROM timers ORDER BY next").all() });
+        return reply(200, { activeDelegations: workspace.db.prepare(`
+          SELECT parent.id, json_extract(parent.operation,'$.name') AS name, json_extract(child.operation,'$.role') AS role
+          FROM runs child JOIN runs parent ON parent.id=json_extract(child.operation,'$.parent')
+          WHERE child.feature='agent' AND child.status='running' AND parent.status='running' AND parent.feature='delegation'
+          ORDER BY child.rowid DESC LIMIT 1`).all(), dailyTokens: workspace.db.prepare("SELECT day,tokens FROM daily_tokens WHERE day >= date('now','-6 days') ORDER BY day").all(), entries: operations.list(), schedules: workspace.db.prepare("SELECT * FROM timers ORDER BY next").all() });
       if (req.method === "GET" && path === "/api/computer/config") {
         const port = Number(env.SAT_VIEW_PORT);
         return reply(200, {

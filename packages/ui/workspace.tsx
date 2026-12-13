@@ -14,14 +14,14 @@ const dark=(localStorage.getItem(themeKey)??(matchMedia("(prefers-color-scheme:d
 root.dataset.theme=dark?"dark":"light"
 const pages=[
  ["Dashboard","dashboard",Nav.DashboardNavIcon],
+ ["Agents","agents",Nav.AgentsNavIcon],
  ["Chat","chat",Nav.ChatNavIcon],
  ["Tasks","tasks",TasksIcon],
- ["Agents","agents",Nav.AgentsNavIcon],
  ["Factories","factories",Nav.FactoryNavIcon],
  ["Build","build",Nav.BuildNavIcon],
+ ["Imagine","imagine",Nav.ImagineNavIcon],
  ["Artifacts","artifacts",Nav.ArtifactsNavIcon],
  ["Automations","automations",Nav.WorkflowsNavIcon],
- ["Imagine","imagine",Nav.ImagineNavIcon],
  ["Workflows","workflows",Nav.WorkflowsNavIcon],
  ["Pulses","pulses",Pulse],
  ["Skills","skills",Nav.SkillsNavIcon],
@@ -37,9 +37,9 @@ function Screen(){return <Glyph d="M3 4H21V17H3ZM12 17V21M7 21H17"/>}
 function Gear(){return <Glyph d="M2 7H9M15 7H22M2 17H5M11 17H22M9 7A3 3 0 1 0 15 7A3 3 0 1 0 9 7M5 17A3 3 0 1 0 11 17A3 3 0 1 0 5 17"/>}
 const factoryKey="sat.factories.sidebar"
 function Navigation(){
- const [factory,setFactory]=useState(localStorage.getItem(factoryKey)??"agents")
+ const [factory,setFactory]=useState(localStorage.getItem(factoryKey)??"tasks")
  useEffect(()=>{
-   const sync=()=>setFactory(localStorage.getItem(factoryKey)??"agents")
+   const sync=()=>setFactory(localStorage.getItem(factoryKey)??"tasks")
    window.addEventListener("sat:navigation",sync)
    return ()=>window.removeEventListener("sat:navigation",sync)
  },[])
@@ -80,7 +80,7 @@ function Appearance(){
  <PillDropdownSelect placement="auto" keyboardNavigation aria-label="Typography" value={font} onChange={v=>type(setGlobalDesignSystem({fontPresetId:v as typeof design.fontPresetId}).fontPresetId)} options={FONT_PRESET_OPTIONS.map(({id,label})=>({value:id,label}))}/>
  </div>
  <label>Factories in sidebar
-   <select defaultValue={localStorage.getItem(factoryKey)??"agents"} onChange={e=>{
+   <select defaultValue={localStorage.getItem(factoryKey)??"tasks"} onChange={e=>{
      localStorage.setItem(factoryKey,e.target.value);window.dispatchEvent(new Event("sat:navigation"))
    }}>
      <option value="hidden">Hidden</option><option value="first">First</option>
@@ -88,16 +88,31 @@ function Appearance(){
    </select>
  </label></section>
 }
-type Data={runs:{id:string,prompt:string,status:string,feature:string}[],entries:Entry[],schedules:unknown[],runtime:string}
+type Data={runs:{id:string,prompt:string,status:string,feature:string}[],entries:Entry[],activeDelegations:{id:string;name:string;role:string}[],dailyTokens:{day:string,tokens:number}[],schedules:unknown[],runtime:string}
 function Dashboard(){
  const [data,set]=useState<Data>()
  const [failed,fail]=useState(false)
  useEffect(()=>{Promise.all(["workspace","operations"].map(async key=>{
  const r=await fetch("/api/"+key);if(!r.ok)throw Error();return r.json()
  })).then(([workspace,operations])=>set({...workspace,...operations})).catch(()=>fail(true))},[])
+ useEffect(()=>{
+   if(!data?.activeDelegations.length)return
+   const controller = new AbortController()
+   const timer = setTimeout(async()=>{
+     try {
+       const r=await fetch("/api/operations",{signal:controller.signal})
+       if(!r.ok)throw Error()
+       const next=await r.json()
+       set(old=>old && {...old,...next})
+     }catch{
+       if(!controller.signal.aborted)set(old=>old && {...old,activeDelegations:[]})
+     }
+   },15000)
+   return ()=>{clearTimeout(timer);controller.abort()}
+ },[data])
  if(failed)return <p role="alert">Unable to load the workspace. Reload to try again.</p>
  if(!data||!data.runtime)return null
- return <><h1>Dashboard</h1><DashboardHome entries={data.entries}/>
+ return <><h1>Dashboard</h1><DashboardHome entries={data.entries} dailyTokens={data.dailyTokens} activeDelegations={data.activeDelegations}/>
  <details className="mt-6"><summary className="cursor-pointer font-semibold">Automations and recent runs</summary>
  <a className="sat-row" href="/automations">{data.schedules.length} active schedules</a>
  {data.runs.slice(0,8).map(r=><a key={r.id} className="sat-row" href={"/?run="+encodeURIComponent(r.id)}>{r.prompt}<small>{r.feature} · {r.status}</small></a>)}</details></>

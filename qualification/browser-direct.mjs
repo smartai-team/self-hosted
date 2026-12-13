@@ -26,6 +26,7 @@ try {
       assert.ok(enabled);
       return Response.json({
         stop_reason: "tool_use",
+        usage: {input_tokens: 32, output_tokens: 8},
         content: [
           {
             type: "tool_use",
@@ -48,6 +49,7 @@ try {
     if (round === 3) assert.equal(enabled, false);
     return Response.json({
       stop_reason: "end_turn",
+      usage: {input_tokens: 20, output_tokens: 5},
       content: [
         {
           type: "text",
@@ -100,6 +102,10 @@ try {
   await page.getByLabel("Search connectors").fill("gmail");
   await page.getByText("1 of 131 catalog entries").waitFor();
   assert.equal(round, 3);
+  await page.goto(origin + "/dashboard");
+  await page.getByRole("button", {name: /UTC, 90 tokens/}).waitFor();
+  const primary = await page.locator("#navigation a").evaluateAll(links => links.slice(0,9).map(a => a.getAttribute("aria-label")));
+  assert.deepEqual(primary, ["Dashboard","Agents","Chat","Tasks","Factories","Build","Imagine","Artifacts","Automations"]);
   console.log(
     "Passed direct picker, real Python via simulated Claude, permission reset, project persistence and catalog search.",
   );

@@ -249,6 +249,9 @@ struct PlatformMeResponse: Decodable {
 }
 
 struct PlatformFeatureAccess: Decodable, Equatable {
+    #if targetEnvironment(macCatalyst)
+    var insights: Bool? = nil
+    #endif
     var workflows: Bool? = nil
     var imagine: Bool? = nil
     var build: Bool? = nil

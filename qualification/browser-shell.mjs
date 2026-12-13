@@ -46,6 +46,9 @@ try{
  await page.getByRole("heading",{name:"Edited brief"}).waitFor();
  await click("Delete");await click("Cancel");
  await page.goto(origin+"/dashboard");
+ await page.getByText("Happening now",{exact:true}).waitFor();
+ await page.getByRole("link",{name:"Edited brief"}).first().waitFor();
+ assert.equal(await page.getByText("Needs your attention",{exact:true}).count(),0);
  await page.getByRole("button",{name:"Show In progress tasks"}).click();
  await page.getByRole("dialog").getByText("Edited brief").click();
  await page.waitForURL(origin+"/tasks");

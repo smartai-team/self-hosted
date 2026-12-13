@@ -37,6 +37,7 @@ export function isRuntimeId(value: unknown): value is RuntimeId {
 export function createRuntimeRouter(
   env: NodeJS.ProcessEnv,
   send: typeof fetch = fetch,
+  onUsage?: (tokens: number) => void,
 ) {
   const connections = {
     openclaw: { base: env.OPENCLAW_BASE_URL, key: env.OPENCLAW_GATEWAY_TOKEN },
@@ -259,6 +260,13 @@ export function createRuntimeRouter(
         });
         if (!response.ok) throw new Error("RUNTIME_HTTP_" + response.status);
         result=await response.json();
+      }
+      const usage = result?.usage;
+      if (usage && onUsage) {
+        const input = usage.input_tokens ?? usage.prompt_tokens;
+        const output = usage.output_tokens ?? usage.completion_tokens;
+        const total = usage.total_tokens ?? ([input, output].every(n => Number.isSafeInteger(n) && n >= 0) ? input + output : undefined);
+        if (Number.isSafeInteger(total) && total > 0) onUsage(total);
       }
       if (result.status && result.status !== "completed")
         throw new Error("RUNTIME_RESULT_UNCONFIRMED");

@@ -170,6 +170,7 @@ export async function directRound(
     throw Error("INVALID_TOOL_CALL");
   if (calls.length)
     return {
+      usage: data.usage,
       output: calls.map((c: any, i: number) => ({
         type: "function_call",
         name: c.function.name,
@@ -186,6 +187,7 @@ export async function directRound(
     : original.content;
   if (typeof text !== "string") throw Error("RUNTIME_EMPTY_REPLY");
   return {
+    usage: data.usage,
     output: [
       {
         type: "message",
