@@ -271,7 +271,9 @@ async function show(id) {
     box.append(reuse);
   } else {
     const text = document.createElement("pre");
-    text.textContent = run.result || run.error;
+    text.textContent = run.result || (run.error === "RUNTIME_HTTP_404" && run.runtime === "lightweight"
+      ? "The provider could not find this model or endpoint for your account. Check access or choose a different model in Settings. Review any completed tools below before starting another run."
+      : run.error);
     box.append(text);
   }
   if (run.tools?.length) {
