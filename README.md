@@ -11,7 +11,9 @@
 
 Choose **OpenClaw**, **Hermes Agent**, or **Smart AI Team Lightweight**. Switch runtimes in Settings and keep your tasks, drafts, and run history.
 
-![A planner picks the facts, a writer drafts the email, and an editor trims the copy. The self-hosted Chat window shows how to start the saved workflow.](docs/images/workflow.png)
+![The planner, writer, and editor draft an email. A CRM agent loads the draft, an evaluator runs checks, and a delivery agent waits if human approval is required or delivers the email otherwise.](docs/images/workflow.png)
+
+The [quick example](#try-a-workflow) ends with the editor’s draft. The last three agents illustrate how you could extend it with your own CRM, evaluations, and email delivery rules.
 
 ## Quick start
 
@@ -67,7 +69,7 @@ Open the **Workflow** entry in **Recent runs** to review the draft. The example 
 | [Build](docs/workspace.md#choose-a-runtime) | Turn a launch brief into a static HTML page and preview it in Recent runs. |
 | [Imagine](docs/workspace.md#imagine) | In hosted Imagine, create images and videos from templates, reuse cast members and products across scenes, and connect steps in graph editors. The self-hosted alpha includes PNG generation only. |
 | [Workflow](#try-a-workflow) | Pass a launch brief from a planner to a writer, then hand the draft to an editor. |
-| [Factories](docs/workspace.md#work-and-automations) | Save a multi-step process with intake, evaluation, and owner review. |
+| [Factories](docs/workspace.md#work-and-automations) | Build a multi-agent state machine that moves work through intake, evaluation, and owner review. |
 | [Skills](docs/workspace.md#work-and-automations) | Save your editorial checklist in `SKILL.md` and reuse it on each draft. |
 | [Pulses](docs/workspace.md#work-and-automations) | Check open tasks and recent runs for work that needs your attention. |
 | [Schedule](docs/workspace.md#work-and-automations) | Run a saved Pulse every 60 minutes and review the results in Recent runs. |
