@@ -100,7 +100,7 @@ export function DashboardHome({entries,dailyTokens,activeDelegations}:{activeDel
         </section>
       </>}
     <DailyTokens series={dailyTokens}/>
-    {!!agents.length && <details><summary>Your team · {agents.length}</summary>{agents.map(t=><a className="sat-row" key={t.id} href="/agents">{t.name}</a>)}</details>}
+    {!!agents.length && <details open><summary>Your team · {agents.length}</summary>{agents.map(t=><a className="sat-row" key={t.id} href="/agents">{t.name}</a>)}</details>}
     {!!tasks.length && <details><summary>Recent tasks</summary>{tasks.slice(0,10).map(t=><a className="sat-row" href={ticket(t)} key={t.id}>{t.name}</a>)}</details>}
     {!!artifacts.length && <details><summary>Artifacts · {artifacts.length}</summary>{artifacts.slice(0,5).map(t=><a className="sat-row" href="/artifacts" key={t.id}>{t.name}</a>)}</details>}
   </div>
