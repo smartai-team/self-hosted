@@ -103,6 +103,15 @@ The [Smart AI Teams Community License](../LICENSE.md) permits free internal busi
 
 Open **Agent Computer** in the workspace. Pairing creates a device key for one control surface for 15 minutes. The companion and extension send your task and the selected app or tab’s control labels to the lightweight planner using your workspace OpenAI key. The device shows the proposed press or field replacement before you apply it. In Chat, enable actions and ask the agent to hand a task to a paired Mac or browser. Click **Pick up chat task** on the device to load it. **Mark task finished** reports completion to the workspace. A handoff alone performs no input. Each proposed step makes a billable model request. Close the panel for manual control. **Disconnect** in the workspace revokes the pairing key. Restarting the workspace also ends its control sessions.
 
+### Finding controls for a task
+
+After entering or picking up one task, choose an optional search on the device. **Request next step** still requests a single proposal from the current view.
+
+- In Chrome, **Find a control** lets the planner look farther down the active page. The extension can scroll down by 80% of the viewport up to three times within 90 seconds and share each view’s control labels for up to four billable proposals total. Each scroll requires a current pairing and the same visible tab, document, URL and scroll position. A detected private form blocks the search. Scrolling can load more content on the site. Nested scroll areas and other pages require manual navigation.
+- On Mac, **Wait for controls** checks the selected app’s focused window locally up to four times. Two matching sets of controls trigger one billable proposal. A different window, changed title or detected secure field stops the search before sharing. This mode never takes screenshots.
+
+Both searches pause for your review before any press or field replacement. **Stop waiting** ends the search. It cannot undo a scroll already dispatched or a model request already sent.
+
 ### Reviewing a sequence
 
 For accessible controls, **Apply action** sends one input. **Apply and request next step** also shares the updated control labels and up to eight recent action summaries for one more billable proposal. You review every new action. Continuation stays in the same browser document and URL or the same Mac window and title. After navigation, check the destination and request a fresh step. For private forms, take over manually. Window images always require a separate preview and sharing decision.

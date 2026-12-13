@@ -165,3 +165,37 @@ test("a changed handoff invalidates pending and in-flight approvals", async () =
   assert.doesNotMatch(JSON.stringify(c.list()), /Private task/);
   assert.throws(() => c.consume(token, action.id), /PROPOSAL_STALE/);
 });
+
+test("only opted-in browser observations with another request left permit fixed scroll", async () => {
+  let action = { kind: "scroll" };
+  const turns = [];
+  const c = computerSessions({
+    configured: () => true,
+    run: async (_, turn) => {
+      turns.push(turn);
+      return JSON.stringify(action);
+    },
+  });
+  const { token } = c.pair("browser");
+  const search = { ...body, scrollsLeft: 3 };
+  await assert.rejects(c.next(token, body), /INVALID_PROPOSAL/);
+  await assert.rejects(
+    c.next(token, { ...body, scrollsLeft: 4 }),
+    /INVALID_OBSERVATION/,
+  );
+  await assert.rejects(
+    c.next(c.pair("desktop").token, { ...search, surface: "desktop" }),
+    /INVALID_OBSERVATION/,
+  );
+  const proposal = await c.next(token, search);
+  assert.match(turns.at(-1).instructions, /"kind":"scroll"/);
+  assert.ok(c.consume(token, proposal.id).ok);
+  assert.throws(() => c.consume(token, proposal.id), /PROPOSAL_STALE/);
+  action = { kind: "scroll", target: 0 };
+  await assert.rejects(c.next(token, search), /INVALID_PROPOSAL/);
+  action = { kind: "scroll" };
+  c.authorize(token).remaining = 1;
+  await assert.rejects(c.next(token, search), /INVALID_PROPOSAL/);
+  assert.doesNotMatch(turns.at(-1).instructions, /"kind":"scroll"/);
+  assert.equal(JSON.parse(turns.at(-1).prompt).scrollsLeft, undefined);
+});

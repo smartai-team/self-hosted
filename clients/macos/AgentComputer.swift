@@ -290,7 +290,8 @@ private final class NoRedirect: NSObject, URLSessionTaskDelegate, @unchecked Sen
       detail = ""
     } catch { if version == generation { detail = error.localizedDescription } }
   }
-  func suggest(after previous: Tree? = nil) async {
+  func suggest(after previous: Tree? = nil, waitForControls: Bool = false) async {
+    guard !busy || previous != nil else { return }
     invalidate()
     let version = generation
     busy = true
@@ -299,7 +300,42 @@ private final class NoRedirect: NSObject, URLSessionTaskDelegate, @unchecked Sen
       guard let app = NSRunningApplication(processIdentifier: pid), !app.isTerminated else {
         throw ControlError.target
       }
-      let tree = try Tree(pid: pid)
+      var tree = try Tree(pid: pid)
+      if waitForControls {
+        let initial = tree
+        var search = StableControls<[Control]>()
+        sampling: while true {
+          guard generation == version, !app.isTerminated, app.processIdentifier == pid else {
+            throw ControlError.stale
+          }
+          let sameWindow = CFEqual(initial.window, tree.window)
+            && initial.windowTitle == tree.windowTitle
+          switch search.observe(
+            tree.controls, sameWindow: sameWindow, protectedInput: tree.hasSecureField,
+            actionable: tree.controls.contains { $0.press || $0.write })
+          {
+          case .blocked:
+            clearProgress()
+            detail = "Window changed or contains protected input. Take over manually."
+            return
+          case .unsettled:
+            detail = "No stable controls found. Check the window and try again."
+            return
+          case .ready:
+            await Task.yield()
+            guard generation == version else { return }
+            guard !app.isTerminated else { throw ControlError.stale }
+            detail = "Controls ready. Requesting one step…"
+            break sampling
+          case .sampleAgain:
+            detail = "Checking window locally · \(search.samples) of \(StableControls<[Control]>.limit)"
+            try await Task.sleep(for: .milliseconds(750))
+            guard generation == version else { return }
+            guard !app.isTerminated else { throw ControlError.stale }
+            tree = try Tree(pid: pid)
+          }
+        }
+      }
       if let previous,
         tree.hasSecureField || previous.windowTitle != tree.windowTitle
           || !CFEqual(previous.window, tree.window)
@@ -325,6 +361,7 @@ private final class NoRedirect: NSObject, URLSessionTaskDelegate, @unchecked Sen
       guard version == generation else { return }
       let proposal = try JSONDecoder().decode(Proposal.self, from: data)
       let action = proposal.action
+      if waitForControls { detail = "" }
       if action.kind == "done" {
         detail = action.message ?? "Finished."
         return
@@ -440,8 +477,13 @@ private struct Panel: View {
             Button("Mark task finished") { Task { await c.handoff(finish: true) } }.disabled(c.busy)
           }
         }
-        Button("Request next step") { Task { await c.suggest() } }.disabled(
-          c.busy || c.pid == 0 || c.key.isEmpty || c.task.isEmpty)
+        HStack {
+          Button("Request next step") { Task { await c.suggest() } }
+          Button("Wait for controls") { Task { await c.suggest(waitForControls: true) } }
+        }.disabled(c.busy || c.pid == 0 || c.key.isEmpty || c.task.isEmpty)
+        Text(
+          "Check the same window locally up to four times. Once controls settle, share their labels for one billable proposal. You approve any input."
+        )
       }
       Section("Window preview") {
         Button("List windows") { Task { await c.listWindows() } }.disabled(c.busy || c.pid == 0)

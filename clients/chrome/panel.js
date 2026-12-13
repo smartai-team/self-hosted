@@ -14,7 +14,8 @@ function render(busy = false) {
   $("origin").textContent = connection?.origin || "Pair workspace";
   $("connect").disabled = busy;
   $("disconnect").hidden = !connection;
-  $("next").disabled =
+  $("find").disabled =
+    $("next").disabled =
     $("handoff").disabled =
     $("finish").disabled =
       busy || !connection;
@@ -72,7 +73,28 @@ async function post(path, body) {
   }
   return res;
 }
-function controls(mode, nonce, action, expectedURL, continuing) {
+function controls(mode, nonce, action, expectedURL, continuing, search) {
+  const root = document.scrollingElement;
+  const canScroll = () =>
+    root &&
+    root.clientHeight > 0 &&
+    root.scrollHeight - root.scrollTop - root.clientHeight > 1;
+  function checkSearch(scope) {
+    if (!scope) return;
+    if (
+      scope.until <= Date.now() ||
+      (scope.top != null && scope.top !== root?.scrollTop)
+    )
+      throw Error("Search expired or page moved. Start again.");
+  }
+  function checkPrivate() {
+    if (
+      document.querySelector(
+        'input[type=password], [autocomplete*="password" i], [autocomplete*="cc-" i], [autocomplete*="one-time" i], [autocomplete*="webauthn" i]',
+      )
+    )
+      throw Error("Check this form manually before requesting a new step.");
+  }
   const selector =
     "button,a[href],input:not([type]),input[type=text],input[type=search],textarea,select,[role=button]";
   function describe(e, id) {
@@ -118,13 +140,8 @@ function controls(mode, nonce, action, expectedURL, continuing) {
   if (mode === "observe") {
     if (expectedURL !== location.href || document.visibilityState !== "visible")
       throw Error("The tab changed. Request a new step.");
-    if (
-      continuing &&
-      document.querySelector(
-        'input[type=password], [autocomplete*="password" i], [autocomplete*="cc-" i], [autocomplete*="one-time" i], [autocomplete*="webauthn" i]',
-      )
-    )
-      throw Error("Check this form manually before requesting a new step.");
+    if (continuing || search) checkPrivate();
+    checkSearch(search);
     const nodes = [],
       items = [];
     for (const e of document.querySelectorAll(selector)) {
@@ -140,11 +157,16 @@ function controls(mode, nonce, action, expectedURL, continuing) {
       nodes,
       items,
       href: location.href,
+      search: search && { ...search, top: root?.scrollTop },
       destinations: nodes.map((n) =>
         [n.href || "", n.form?.action || "", n.type || ""].join("\n"),
       ),
     };
-    return { app: location.origin, elements: items };
+    return {
+      app: location.origin,
+      elements: items,
+      canScroll: Boolean(search?.left && canScroll()),
+    };
   }
   const previous = globalThis.satReviewedTab;
   delete globalThis.satReviewedTab;
@@ -155,6 +177,22 @@ function controls(mode, nonce, action, expectedURL, continuing) {
     document.visibilityState !== "visible"
   )
     throw Error("The tab changed. Request a new step.");
+  if (mode === "scroll") {
+    // No planner target, coordinates or event payload enter this path.
+    checkPrivate();
+    checkSearch(previous.search);
+    if (!previous.search?.left || !canScroll())
+      throw Error("No more page below. Take over manually.");
+    const before = root.scrollTop;
+    root.scrollBy({
+      top: Math.floor(root.clientHeight * 0.8),
+      behavior: "instant",
+    });
+    if (root.scrollTop <= before)
+      throw Error("The page didn’t scroll. Take over manually.");
+    return { top: root.scrollTop };
+  }
+  if (mode !== "apply") throw Error("Unknown operation.");
   const node = previous.nodes[action.target],
     expected = previous.items[action.target];
   if (
@@ -241,10 +279,12 @@ $("connect").onclick = async () => {
   }
 };
 
-async function suggest(previous) {
+async function suggest(previous, search) {
   const task = $("task").value.trim();
   if (!task) return message("Enter a task for this tab.");
-  const serial = start("Checking this page…");
+  const serial = start(
+    search ? "Looking for a control…" : "Checking this page…",
+  );
   try {
     const t = await tab();
     if (serial !== epoch) return;
@@ -255,7 +295,7 @@ async function suggest(previous) {
     const nonce = crypto.randomUUID();
     const { documentId, result: observation } = await script(
       t.id,
-      ["observe", nonce, null, t.url, Boolean(previous)],
+      ["observe", nonce, null, t.url, Boolean(previous), search ?? null],
       previous?.documentId,
     );
     if (serial !== epoch) return;
@@ -267,18 +307,53 @@ async function suggest(previous) {
       throw Error("Document changed. Request a new step.");
     if (scope?.documentId !== documentId || scope.url !== t.url) forgetSteps();
     scope = { documentId, url: t.url };
-    if (!observation.elements.length)
+    if (search && Date.now() >= search.until)
+      throw Error("Search expired. Check the page and start again.");
+    const { canScroll, app, elements } = observation;
+    const scrollsLeft = search?.left && canScroll ? search.left : 0;
+    if (!elements.length && !scrollsLeft)
       throw Error(
         "No supported controls in view. Scroll or take over manually.",
       );
-    message("Requesting step " + (applied + 1) + "…");
+    message(
+      search
+        ? "Checking view " + (4 - search.left) + " of 4…"
+        : "Requesting step " + (applied + 1) + "…",
+    );
     const result = await post("next", {
       surface: "browser",
       task,
-      ...observation,
+      app,
+      elements,
+      ...(scrollsLeft ? { scrollsLeft } : {}),
       completed,
     });
     if (epoch !== serial) return;
+    if (search && Date.now() >= search.until)
+      throw Error("Search expired. Check the page and start again.");
+    if (result.action.kind === "scroll") {
+      if (
+        !scrollsLeft ||
+        !(result.remaining > 0) ||
+        Object.keys(result.action).length !== 1
+      )
+        throw Error("Cannot scroll further. Review this page.");
+      // Consume one expiring ticket first so a revoked pairing cannot continue.
+      await post("apply", { id: result.id });
+      if (serial !== epoch) return;
+      const current = await tab();
+      if (serial !== epoch) return;
+      if (current.id !== t.id || current.url !== t.url)
+        throw Error("The selected tab changed.");
+      const moved = await script(t.id, ["scroll", nonce], documentId);
+      if (serial !== epoch) return;
+      await new Promise((resolve) => setTimeout(resolve, 400));
+      if (serial !== epoch) return;
+      return suggest(
+        { id: t.id, url: t.url, documentId },
+        { ...search, left: scrollsLeft - 1, top: moved.result.top },
+      );
+    }
     if (result.action.kind === "done") {
       message("Planner stopped. " + result.action.message);
       return;
@@ -300,6 +375,7 @@ async function suggest(previous) {
       (applied + 1) +
       " · " +
       observation.app +
+      (search ? " · View " + (4 - search.left) : "") +
       "\n" +
       (kind === "write" ? "Replace " : "Press ") +
       label +
@@ -352,6 +428,8 @@ async function apply(again) {
   }
 }
 $("next").onclick = () => suggest();
+$("find").onclick = () =>
+  suggest(null, { left: 3, until: Date.now() + 90_000 });
 $("apply").onclick = () => apply(false);
 $("continue").onclick = () => apply(true);
 $("stop").onclick = () => {

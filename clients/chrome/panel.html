@@ -27,6 +27,10 @@
     button:enabled {
       cursor: pointer;
     }
+    #stop {
+      position: sticky;
+      bottom: 0;
+    }
     #notice {
       margin: 8px 0;
     }
@@ -77,6 +81,12 @@
   <button id="handoff">Pick up chat task</button>
   <button id="finish" hidden>Mark task finished</button>
   <button id="next" disabled>Request next step</button>
+  <p>
+    Search this page for 90 seconds with up to three automatic scrolls down.
+    Each view shares control labels for up to four billable proposals in total.
+    You approve every press and edit.
+  </p>
+  <button id="find" disabled>Find a control</button>
   <details id="history" hidden>
     <summary id="progress"></summary>
     <p id="steps"></p>
