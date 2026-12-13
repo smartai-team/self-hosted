@@ -75,6 +75,10 @@ services:
       - ./deploy/hermes.yaml:/opt/data/config.yaml:ro
     environment:
       OPENAI_API_KEY: ${OPENAI_API_KEY}
+      # SAT mounts a reviewed, immutable configuration. Only update it
+      # explicitly with the pinned image, never from a startup migration.
+      HERMES_SKIP_CONFIG_MIGRATION: "1"
+      HERMES_DISABLE_LAZY_INSTALLS: "1"
       API_SERVER_ENABLED: "true"
       API_SERVER_HOST: 0.0.0.0
       API_SERVER_KEY: ${HERMES_API_KEY}

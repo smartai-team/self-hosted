@@ -215,6 +215,38 @@ export async function execute(
         const child = startChild(op.kind, brief, op);
         return { text: "Started " + op.name + " (" + child.id + "). Follow it in Recent runs." };
       }
+      // Handle narrow, explicit owner commands through the same audited tools
+      // as chat. The child still runs on the selected engine. Never infer an
+      // action from history, a model answer, file text, or a slash command.
+      const requestText = run.prompt.trim().replace(/^please\s+/i, "");
+      const ids = requestText.match(/\b[\da-f]{8}-(?:[\da-f]{4}-){3}[\da-f]{12}\b/gi) || [];
+      if (!startChild && ids.length === 1 && /\bfactory\b/i.test(requestText) &&
+          /\b(?:steps?|results?|receipts?|handoffs?)\b/i.test(requestText) &&
+          /^(?:what|show|read|list|check|tell me)\b/i.test(requestText)) {
+        const id = ids[0].toLowerCase();
+        const result = await sat.toolkit.invoke("sat_factory_receipts", {id});
+        return {text: sat.receipts.get(id) ?? "No saved Factory steps yet. Status " + result.status};
+      }
+      if (startChild && requestText.length <= 6000 && !/[?\n]/.test(requestText) &&
+          !/\b(?:if|unless|before|after|instead|later|wait|without|not|never|stop|cancel|don't|don’t|publish|schedule|send|also|then|approval|example|sat_\w+)\b/i.test(requestText)) {
+        const saved = /^(?:run|start|launch) (?:the )?saved factory (?:named |called )?(.+?) (?:to |with (?:the )?brief[: ]+)(.+)$/i.exec(requestText);
+        const image = /^(?:generate|create|draw|make) (?:me )?(?:a|an|one|1) (?:new )?(?:image|illustration|picture|icon|logo|photo)\b[\s.,:]+\S/i.test(requestText);
+        const build = /^(?:build|create) (?:me )?(?:a|an|one) (?:static |simple |new )?(?:web ?page|landing page|website|html page)\b[\s.,:]+\S/i.test(requestText);
+        if (saved || image || build) {
+          let child;
+          if (saved) {
+            const name = saved[1].trim().replace(/^["“]|["”]$/g, "").toLowerCase();
+            const matches = workspaceOperations(workspace.db).list().filter(
+              op => op.kind === "factory" && op.name.toLowerCase() === name);
+            if (matches.length !== 1)
+              return {text: "I couldn't find one matching saved Factory. Check its name in Work & automations. No run was started."};
+            child = await sat.toolkit.invoke("sat_run_operation", {id:matches[0].id, brief:saved[2]});
+          } else {
+            child = await sat.toolkit.invoke("sat_start_run", {feature:image ? "imagine" : "build", brief:requestText});
+          }
+          return {text: "Started " + child.id + ". Follow progress and check the result in Recent runs."};
+        }
+      }
       const rows = workspace.db
         .prepare(
           "SELECT prompt,result FROM runs WHERE feature='chat' AND status='complete' ORDER BY rowid DESC LIMIT 12",
@@ -224,7 +256,7 @@ export async function execute(
         { role: "user", content: r.prompt },
         { role: "assistant", content: r.result },
       ]);
-      const answer = await turn({ ...request, history });
+      const answer = await turn({ ...request, history: sat.standaloneDraft ? [] : history });
       // Render the actual tool evidence with the summary, even when an
       // engine only repeats a reference or omits the step names.
       return { text: [answer, ...sat.receipts.values()].join("\n\n") };

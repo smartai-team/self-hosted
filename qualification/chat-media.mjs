@@ -40,6 +40,7 @@ assert.ok(["localhost","127.0.0.1"].includes(base.hostname));
 const runtimes = ["openclaw","hermes","lightweight"];
 const only = process.argv[2];
 if (only) assert.ok(runtimes.includes(only));
+const natural = process.env.SAT_NATURAL_PROMPTS === "1";
 const cases = ["factory","imagine","build"];
 const focus = process.argv[3];
 if (focus) assert.ok(cases.includes(focus));
@@ -70,7 +71,7 @@ try {
       return run;
     }
     for(const feature of cases.filter(f=>!focus || f===focus)){
-      const receipt={runtime,feature,chat:[]};
+      const receipt={runtime,feature,chat:[],natural};
       try {
         const marker=randomUUID().slice(0,8);
         const saved=feature==="factory" ? await api("/api/operations/save",{id:randomUUID(),revision:0,value:{
@@ -79,7 +80,12 @@ try {
             {agent:"editor",name:"Review",instructions:"Check the draft and preserve the exact reference "+marker+" in your result."}
           ]}}):null;
         const before=new Set((await api("/api/workspace")).runs.map(r=>r.id));
-        const run=await chat(saved
+        const ownerBrief = saved
+          ? "Run the saved Factory named " + saved.name + " to write one original sentence about the sea. Include the reference from its saved step instructions. Give me the run ID."
+          : feature === "imagine"
+            ? "Generate one image in Imagine. Make a blue lighthouse icon on white with no lettering."
+            : "Build a static web page with the heading Harbor " + marker + ".";
+        const run=await chat(natural ? ownerBrief : saved
           ? "Run the saved Factory named "+saved.name+" now using sat_run_operation with ID "+saved.id+" and this brief: Write one original sentence about the sea. Include the reference from the saved step instructions. The deliverable is plain text only, no external sources or tools are needed. Return the new run ID."
           : "Start one SAT "+feature+" run now using sat_start_run. The brief is: "+(feature==="imagine"?"A simple blue lighthouse icon on white, no letters.":"Build a static HTML page with heading Harbor "+marker)+". Return the run ID.",true,receipt.chat);
         const created=(await api("/api/workspace")).runs.filter(r=>!before.has(r.id)&&r.feature===feature);
@@ -91,7 +97,7 @@ try {
         if(saved){
           assert.equal(child.operation?.id,saved.id);
           assert.ok(child.result.includes(marker));
-          const check=await chat("Read the recorded Factory step receipts of run "+child.id+" with sat_factory_receipts. Tell me both step names and the exact reference in their outputs.",false,receipt.chat);
+          const check=await chat(natural ? "What were the two step names and the exact reference in the saved Factory results for run " + child.id + "?" : "Read the recorded Factory step receipts of run "+child.id+" with sat_factory_receipts. Tell me both step names and the exact reference in their outputs.",false,receipt.chat);
           if(!check.tools.some(t=>t.tool==="sat_factory_receipts"&&t.status==="complete")||!check.result.includes(marker)||!/draft/i.test(check.result)||!/review/i.test(check.result))throw Error("RECEIPT_NOT_VERIFIED");
         }else if(feature==="imagine"){
           const png=Buffer.from(await (await request("/api/runs/"+child.id+"/image")).arrayBuffer());

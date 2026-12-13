@@ -109,7 +109,7 @@ try {
   await page.locator("#allow-actions").check();
   await page
     .locator("#prompt")
-    .fill("Prepare an artifact and schedule the pulse");
+    .fill("Prepare an artifact, request approval to publish it and schedule the pulse");
   await page.locator("#submit").click();
   await page.getByText("Review both changes.").waitFor();
   await page.getByText(/Anyone with the link/).waitFor();

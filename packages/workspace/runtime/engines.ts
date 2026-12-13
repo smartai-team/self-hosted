@@ -14,6 +14,10 @@ export interface Turn {
   reviewedWindowJpeg?: string;
   toolkit?: {
     definitions: object[];
+    stopAtReview?: boolean;
+    finishSingleTask?: boolean;
+    firstRead?: "search_workspace_file" | "read_workspace_file" | "sat_list_work";
+    scopedWrites?: readonly string[];
     invoke(name: string, args: unknown): Promise<unknown>;
   };
   agent: string;
@@ -111,12 +115,12 @@ export function createRuntimeRouter(
         (d: any) => d.name === "sat_list_factories",
       ) ||
         /\btask_[a-z0-9_-]+\b/i.test(turn.prompt));
-    const initialRead = directReceipt
+    const initialRead = toolkit?.firstRead ?? (directReceipt
       ? "sat_factory_receipts"
       : receiptRequest &&
           toolkit?.definitions.some((d: any) => d.name === "sat_list_factories")
         ? "sat_list_factories"
-        : undefined;
+        : undefined);
     const timeout = AbortSignal.timeout(120_000);
     const signal = turn.signal
       ? AbortSignal.any([turn.signal, timeout])
@@ -124,6 +128,7 @@ export function createRuntimeRouter(
     const started = performance.now();
     let callsUsed = 0;
     const seen = new Set<string>();
+    let correctedEmptyTurn = false;
     const nonce = hermesBridge ? randomUUID().slice(0, 8) : undefined;
     // The gateway may start a new agent turn for each response. Restate
     // what can actually be called, including parameter names, after handoff.
@@ -147,6 +152,10 @@ export function createRuntimeRouter(
     // A queued child owns its work. Do not let Hermes spin on repeated
     // admissions or status polls while the independent run is still active.
     const accepted = new Map<string, string>();
+    // Hermes may repeat a successful write with a fresh call ID. Remember
+    // confirmed task creations for this turn only. A new task remains possible.
+    const savedTasks = new Map<string, string>();
+    let reminded = false;
     while (true) {
       const instructions = nonce
         ? [
@@ -167,7 +176,7 @@ export function createRuntimeRouter(
             : [...input];
         const last = items.pop() as Message;
         const contract =
-          "SAT host protocol. Your SAT tools run in the client. For any workspace file or action, return a single raw JSON object as your entire answer to request the next tool. Never use a shell. Do not simulate tool results. Current format: " +
+          "SAT host protocol. Your SAT tools run in the client. Only for an unfinished workspace step, return a single raw JSON object as your entire answer to request the next tool. Never use a shell. Do not simulate tool results. Current format: " +
           JSON.stringify({ satCall: nonce, name: "TOOL_NAME", args: {} }) +
           ". Replace TOOL_NAME and supply arguments from the SAT tool definitions in your instructions. Use plain text only for a final answer.";
         wireInput = [
@@ -342,6 +351,25 @@ export function createRuntimeRouter(
           seen.add(call.call_id);
           callsUsed++;
           let output;
+          let taskKey: string | undefined;
+          if (nonce && call.name === "sat_create_task") {
+            const args = JSON.parse(call.arguments);
+            if (args && typeof args === "object" && !Array.isArray(args)) {
+              taskKey = JSON.stringify(args, Object.keys(args).sort());
+              const saved = savedTasks.get(taskKey);
+              if (saved) {
+                if (reminded)
+                  return "Task saved (ID " + saved + "). I stopped a repeated request. Check any remaining steps before continuing.";
+                reminded = true;
+                next.push(
+                  { type: "message", role: "user", content:
+                    "SAT_RESULT " + JSON.stringify({name: call.name, result: {id: saved, alreadySaved: true}}) +
+                    "\nThe task is already saved. Do not create or edit it again. Finish any other requested steps or answer in plain text." },
+                );
+                continue;
+              }
+            }
+          }
           if (nonce && accepted.size) {
             const args = JSON.parse(call.arguments);
             if (
@@ -398,6 +426,19 @@ export function createRuntimeRouter(
           ) {
             accepted.set(call.name + ":" + call.arguments, output.id);
           }
+          // A single human review is a handoff, not another model turn.
+          if (nonce && toolkit.stopAtReview && output && typeof output === "object" &&
+              !("error" in output) && "status" in output && output.status === "pending" &&
+              "id" in output && typeof output.id === "string" &&
+              ["sat_create_schedule", "sat_update_schedule", "sat_publish_artifact"].includes(call.name))
+            return "A change is pending your review. Check the details below before approving it.";
+          if (taskKey && output && typeof output === "object" &&
+              !("error" in output) && "id" in output && typeof output.id === "string" &&
+              /^[a-zA-Z0-9_-]{1,160}$/.test(output.id)) {
+            if (toolkit.finishSingleTask)
+              return "Saved task (ID " + output.id + ").";
+            savedTasks.set(taskKey, output.id);
+          }
           receipts.push({ name: call.name, result: output });
           next.push(
             nonce
@@ -432,6 +473,20 @@ export function createRuntimeRouter(
         continue;
       }
       if (!text) throw new Error("RUNTIME_EMPTY_REPLY");
+      if (toolkit?.scopedWrites?.length && !callsUsed && !correctedEmptyTurn) {
+        // No tool ran. One clarification is safe, but do not retry a write
+        // or force a mutation in response to a question or a negation.
+        correctedEmptyTurn = true;
+        input = [
+          ...(typeof input === "string" ? [{ type:"message", role:"user", content:input }] : input),
+          { type:"message", role:"user", content:
+            "No SAT action has run for this turn. Ignore prior examples of completed work. For the latest request use SAT tools only if authorized. Otherwise explain what is missing." },
+        ];
+        continue;
+      }
+      if (toolkit?.scopedWrites?.length && !callsUsed &&
+          /\b(?:saved|scheduled|published|updated|created|submitted|pending approval)\b/i.test(text))
+        return "No workspace changes were made in this turn.";
       // Generated prose cannot establish that a new child exists. Give the
       // model one correction only if the host has dispatched nothing at all.
       const claimsRun =

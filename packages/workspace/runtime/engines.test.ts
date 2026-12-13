@@ -249,3 +249,58 @@ test("a Lightweight request for saved Factory results requires a fresh read befo
   });
   assert.equal(rounds, 2);
 });
+
+test("Hermes replay of a successful task stops at the saved receipt, even with reordered arguments", async () => {
+  let rounds = 0, writes = 0;
+  const router = createRuntimeRouter(configuration, async (_, init) => {
+    const b = JSON.parse(String(init?.body));
+    const satCall = b.instructions.match(/"satCall":"([^"]+)"/)?.[1];
+    const args = ++rounds === 1 ? { name:"Review", body:"brief", status:"open" }
+      : { status:"open", name:"Review", body:"brief" };
+    return Response.json({output:[{type:"message",role:"assistant",content:[
+      {type:"output_text",text:JSON.stringify({satCall,name:"sat_create_task",args})}
+    ]}]});
+  });
+  const text = await router.run("hermes", {
+    agent:"main",session:"replay",prompt:"Create a review task",
+    toolkit:{definitions:[{name:"sat_create_task"}],invoke:async () => {
+      writes++;
+      return {id:"task_receipt",status:"open"};
+    }},
+  });
+  assert.equal(writes,1);
+  assert.match(text,/task_receipt/);
+  assert.ok(rounds <= 3);
+});
+
+test("a stale completion in chat is never accepted as a fresh task receipt", async () => {
+  let requests = 0;
+  const router = createRuntimeRouter(configuration, async () => {
+    requests++;
+    return Response.json({ output: [{type:"message",role:"assistant",
+      content:[{type:"output_text",text:"Created the task and scheduled it."}]}] });
+  });
+  const result = await router.run("lightweight", {
+    agent:"main",session:"new",prompt:"Create the task",
+    history:[{role:"assistant",content:"Created last week's task."}],
+    toolkit:{definitions:[{name:"sat_create_task"}], scopedWrites:["sat_create_task"],
+      invoke:async () => assert.fail("No invocation was requested")},
+  });
+  assert.equal(requests,2);
+  assert.equal(result,"No workspace changes were made in this turn.");
+});
+
+test("a single confirmed Hermes task ends at the saved ID without an extra model round", async () => {
+  let requests = 0;
+  const router = createRuntimeRouter(configuration, async (_,init) => {
+    const b=JSON.parse(String(init?.body));
+    const satCall=b.instructions.match(/"satCall":"([^"]+)"/)?.[1];
+    requests++;
+    return Response.json({output:[{type:"message",role:"assistant",content:[{type:"output_text",
+      text:JSON.stringify({satCall,name:"sat_create_task",args:{name:"Review",body:"verified",status:"open"}})}]}]});
+  });
+  const text=await router.run("hermes",{agent:"main",session:"single",prompt:"Create one task",
+    toolkit:{definitions:[{name:"sat_create_task"}],finishSingleTask:true,invoke:async()=>({id:"task_saved",status:"open"})}});
+  assert.equal(requests,1);
+  assert.equal(text,"Saved task (ID task_saved).");
+});

@@ -128,6 +128,11 @@ export function registerChatActions(db, run, register, writable) {
       (!current || current.kind !== kind || current.revision !== ref.revision)
     )
       throw Error("WORK_CHANGED");
+    // A tool echoing unchanged fields must not consume a new revision.
+    // Keep the revision check above so stale requests still fail closed.
+    if (ref && kind === "task" && current.name === data.name &&
+        current.body === data.body && current.status === data.status)
+      return current;
     if (current?.published) throw Error("EDIT_PUBLIC_ARTIFACT_IN_WORKSPACE");
     const value = {
       ...data,
