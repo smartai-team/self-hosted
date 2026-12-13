@@ -120,3 +120,14 @@ main #runs.gallery button{align-self:start}
 #memory-list button,#memory-body>button{background:var(--atelier-bg-alt)}
 #memory-body #memory-form{padding:14px 18px}
 #memory-form input{background:var(--atelier-surface)}
+.build-toolbar{display:flex;align-items:center;gap:12px;flex-wrap:wrap;margin-bottom:10px}
+.build-toolbar select{flex:1 1 13rem;min-width:0;max-width:100%}
+.build-toolbar ~ iframe{margin-inline:auto}
+.build-toolbar ~ iframe.build-narrow{max-width:390px}
+.build-toolbar ~ form{padding:0}
+.build-toolbar ~ details{margin-block:16px}
+.build-toolbar ~ details summary{cursor:pointer;font-weight:600;margin-bottom:10px}
+.build-toolbar ~ details form{padding:0}
+.build-toolbar ~ form #build-changes{font-family:inherit}
+.build-toolbar ~ form textarea,.build-toolbar ~ details textarea{background:var(--atelier-surface)}
+.build-toolbar ~ form small,.build-toolbar ~ details small{margin-block:10px}

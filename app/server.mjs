@@ -16,6 +16,7 @@ import {
 import { openWorkspace } from "./store.mjs";
 import { acceptsSmsRelay, connectorNames } from "./integrations.mjs";
 import { workspaceOperations } from "./operations.mjs";
+import { buildBase, buildPage, buildHistory, previewPage, revision } from "./build.mjs";
 import { execute } from "./actions.mjs";
 
 const hash = (value) => createHash("sha256").update(value).digest();
@@ -32,6 +33,7 @@ const staticFiles = new Map([
   ["/computer.js", ["computer.js", "text/javascript"]],
   ["/settings", ["workspace.html", "text/html"]],
   ["/memory.js", ["memory.js", "text/javascript"]],
+  ["/build.js", ["build.js", "text/javascript"]],
   ["/workspace.js", ["workspace.js", "text/javascript"]],
   ["/workspace.css", ["workspace.css", "text/css",true]],
 ]);
@@ -237,9 +239,11 @@ export function startWorkspace(env = process.env) {
       if (req.method === "GET" && path === "/api/computer/sessions")
         return reply(200, computers.list());
       if (req.method === "GET" && path === "/api/workspace") {
+        const builds = new URL(req.url, "http://localhost").searchParams.get("feature") === "build";
         const runs = workspace.db
           .prepare(
-            "SELECT id,feature,runtime,prompt,status,error FROM runs ORDER BY rowid DESC LIMIT 50",
+            "SELECT id,feature,runtime,prompt,status,error FROM runs " +
+              (builds ? "WHERE feature='build' " : "") + "ORDER BY rowid DESC LIMIT 50",
           )
           .all();
         return reply(200, {
@@ -248,31 +252,43 @@ export function startWorkspace(env = process.env) {
           options: options(),
           restartable: workspace.db
             .prepare(
-              "SELECT id,feature,runtime,prompt FROM runs WHERE status='running' AND feature NOT IN ('imagine','agent') AND runtime!=(SELECT runtime FROM settings WHERE singleton=1) ORDER BY rowid",
+              "SELECT id,feature,runtime,prompt FROM runs WHERE status='running' AND feature NOT IN ('imagine','agent') AND (feature!='build' OR json_extract(operation,'$.buildBase') IS NULL) AND runtime!=(SELECT runtime FROM settings WHERE singleton=1) ORDER BY rowid",
             )
             .all(),
           runs,
         });
       }
       const artifact = path.match(
-        /^\/api\/runs\/([0-9a-f-]+)(?:\/(image|preview))?$/i,
+        /^\/api\/runs\/([0-9a-f-]+)(?:\/(image|preview|source))?$/i,
       );
       if (req.method === "GET" && artifact) {
         const run = workspace.get(artifact[1]);
         if (!run) return reply(404, { error: "RUN_NOT_FOUND" });
+        if (!artifact[2] && run.feature === "build")
+          return reply(200, {
+            ...run, versions: buildHistory(workspace, run),
+            originalBrief: run.operation?.buildRoot ? workspace.get(run.operation.buildRoot).prompt : undefined,
+          });
         if (!artifact[2]) return reply(200, run.feature === "chat"
           ? { ...run, actions: reviews.list(run.id),
               tools: workspace.db.prepare("SELECT tool,status,elapsed FROM tool_history WHERE run=? ORDER BY id").all(run.id)
             } : run);
         if (run.status !== "complete")
           return reply(409, { error: "RUN_INCOMPLETE" });
+        if (artifact[2] === "source" && run.feature === "build") {
+          res.writeHead(200, {
+            "Content-Type": "text/plain; charset=utf-8",
+            "Content-Disposition": 'attachment; filename="build-' + run.id + '.html.txt"',
+          });
+          return res.end(run.result);
+        }
         if (artifact[2] === "preview" && run.feature === "build") {
           res.setHeader(
             "Content-Security-Policy",
             "sandbox; default-src 'none'; style-src 'unsafe-inline'; img-src data:; frame-ancestors 'self'; form-action 'none'; base-uri 'none'",
           );
           res.writeHead(200, { "Content-Type": "text/html; charset=utf-8" });
-          return res.end(run.result);
+          return res.end(previewPage(run.result));
         }
         if (artifact[2] === "image" && run.feature === "imagine") {
           const { image } = workspace.db
@@ -296,6 +312,7 @@ export function startWorkspace(env = process.env) {
           "/api/operations/run",
           "/api/operations/schedule",
           "/api/operations/unschedule",
+          "/api/build/source",
           "/api/runs",
           "/api/runs/restart",
           "/api/computer/pair",
@@ -324,7 +341,7 @@ export function startWorkspace(env = process.env) {
       const chunks = [];
       for await (const chunk of req) {
         size += chunk.length;
-        if (size > (device && path === "/api/computer/next" ? 1100000 : path==="/api/project/save"?400000:32000))
+        if (size > (path === "/api/build/source" ? 1250000 : device && path === "/api/computer/next" ? 1100000 : path==="/api/project/save"?400000:32000))
           return reply(413, { error: "REQUEST_TOO_LARGE" });
         chunks.push(chunk);
       }
@@ -478,6 +495,30 @@ export function startWorkspace(env = process.env) {
         try{return reply(200,files.change(body,"owner",path.endsWith("delete")))}
         catch(e){return reply(409,{error:["REVISION_CHANGED","PROJECT_FULL"].includes(e.message)?e.message:"INVALID_FILE"})}
       }
+      if (path === "/api/build/source") {
+        if (typeof body.id !== "string" || !uuid.test(body.id) ||
+            typeof body.buildBase !== "string" || !uuid.test(body.buildBase))
+          return reply(400, { error: "INVALID_BUILD_EDIT" });
+        const base = buildBase(workspace, body.buildBase);
+        if (!base) return reply(409, { error: "BUILD_BASE_UNAVAILABLE" });
+        let html;
+        try { html = await buildPage(body.id, body.source); }
+        catch (error) {
+          return reply(400, { error: error.message === "BUILD_TOO_LARGE" ? error.message : "BUILD_INVALID_HTML" });
+        }
+        const previous = workspace.get(body.id);
+        if (previous) {
+          if (previous.operation?.localEdit && previous.operation.buildBase === base.id && previous.result === html)
+            return reply(200, { id: previous.id });
+          return reply(409, { error: "REQUEST_ID_IN_USE" });
+        }
+        const edit = revision(workspace, base, true);
+        workspace.db.prepare(`INSERT INTO runs(id,feature,prompt,runtime,revision,status,result,operation)
+          VALUES(?, 'build', ?, 'local', ?, 'complete', ?, ?)`)
+          .run(body.id, "Source edit · " + workspace.get(edit.buildRoot).prompt.slice(0,120),
+            workspace.settings().revision, html, JSON.stringify(edit));
+        return reply(201, { id: body.id });
+      }
       if (path === "/api/runtime") {
         if (!isRuntimeId(body.runtime) || !Number.isSafeInteger(body.revision))
           return reply(400, { error: "INVALID_RUNTIME" });
@@ -492,7 +533,7 @@ export function startWorkspace(env = process.env) {
         return reply(200, workspace.settings());
       }
       if (
-        !uuid.test(body.id) ||
+        typeof body.id !== "string" || !uuid.test(body.id) ||
         !["chat", "build", "imagine", "factory"].includes(body.feature) ||
         typeof body.prompt !== "string" ||
         !body.prompt.trim() ||
@@ -517,9 +558,22 @@ export function startWorkspace(env = process.env) {
         if(runtime!=="lightweight"||!modelId||body.memory.model!==modelId||
            body.memory.revision!==memory.read(modelId).revision)return reply(409,{error:"MEMORY_CHANGED_REFRESH_FIRST"});
       }
-      const { added, run } = workspace.admit(body.id, body.feature, prompt);
+      let edit = null;
+      if (body.buildBase !== undefined) {
+        if (body.feature !== "build" || typeof body.buildBase !== "string" || !uuid.test(body.buildBase))
+          return reply(400, { error: "INVALID_BUILD_EDIT" });
+        const base = buildBase(workspace, body.buildBase);
+        if (!base) return reply(409, { error: "BUILD_BASE_UNAVAILABLE" });
+        const setting = workspace.settings();
+        if (!workspace.get(body.id) && (setting.runtime !== "lightweight" ||
+            !setting.modelId || setting.revision !== body.settingsRevision))
+          return reply(409, { error: "CHECK_LIGHTWEIGHT_SETTINGS" });
+        edit = revision(workspace, base, false);
+      }
+      const { added, run } = workspace.admit(body.id, body.feature, prompt, edit);
       if (!run) return reply(409, { error: "SELECT_RUNTIME_FIRST" });
-      if (run.prompt !== prompt || run.feature !== body.feature)
+      if (run.prompt !== prompt || run.feature !== body.feature ||
+          run.operation?.buildBase !== body.buildBase || run.operation?.localEdit)
         return reply(409, { error: "REQUEST_ID_IN_USE" });
       if (added) launch(run, body.allowActions === true, body.feature==="chat"&&body.allowProject===true,body.memory);
       return reply(added ? 202 : 200, run);

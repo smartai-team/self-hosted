@@ -32,7 +32,7 @@ Change the workspace choice under **Settings**. New chats, Builds, and Factory r
 
 Place the files you want the agent to use in the `workspace/` directory beside `compose.yaml`. For example, put its identity and voice in `workspace/soul.md`, its working instructions in `workspace/agent.md`, and a project brief in `workspace/briefs/launch.md`. Compose mounts this directory read-only. Ensure its directories and shared files are readable by the container user (UID 1000). Keep credentials in the separate installation `.env`. The text used by the agent goes to your configured AI provider.
 
-At the start of Chat, Build, or a Factory run, SAT loads the first 8,192 characters from each root instruction file. It recognizes `SOUL.md`, `AGENT.md`, and `AGENTS.md` regardless of case. The agent can list folders, read text files in pages, search for exact text, inspect SAT runs and their artifacts, and read Factory step receipts. Shared text files can be up to 1 MiB. Hidden paths and links are excluded.
+At the start of Chat, a new Build, or a Factory run, SAT loads the first 8,192 characters from each root instruction file. It recognizes `SOUL.md`, `AGENT.md`, and `AGENTS.md` regardless of case. The agent can list folders, read text files in pages, search for exact text, inspect SAT runs and their artifacts, and read Factory step receipts. Shared text files can be up to 1 MiB. Hidden paths and links are excluded.
 
 To start a SAT action from Chat, enable **Allow edits** for that message. For example, ask “Read briefs/launch.md and start a Build for that landing page.” The child appears in Recent runs with its own ID. A chat can start one run of each type. A child uses the parent’s runtime choice and continues independently if the chat ends or restarts. Each tool round and provider-backed child can incur usage charges.
 
@@ -41,6 +41,16 @@ To start a SAT action from Chat, enable **Allow edits** for that message. For ex
 Compose provisions one workspace for one trusted owner. Named volumes hold the workspace SQLite database and gateway state. `docker compose stop` stops all services. `docker compose up -d` starts them again. Back up all three volumes while stopped and protect the configuration secrets separately. Deleting the volumes deletes this installation’s data. An interrupted run is marked for attention after restart. Inspect its outcome before submitting a new request that could incur another charge.
 
 The workspace supports a single owner and chat history, static HTML Builds, PNG images, custom step-by-step Factories and the work and automation features below. The hosted product has additional workflows. Billing and Cloud administration stay in the private Cloud repository.
+
+## Build
+
+Open **Build**, describe a static page and click **Run**. Open any completed version in **Version history** to branch from it. Each attempt has a version number and shows its parent. You can switch between versions without losing drafts in this tab. Save edits before refreshing or leaving the page.
+
+- **Phone width** narrows the sandboxed preview to at most 390 pixels. The preview supports a subset of HTML and inline CSS. It omits navigation, scripts and external resources. It can look different from the full source.
+- **Page source** lets you edit the saved HTML and **Save new version** locally, without a model call. Each version stores a complete copy of up to 200,000 characters. Downloads preserve the original code as plain text with an `.html.txt` extension. Review it before opening as HTML outside the sandbox. Keep secrets out of saved pages because workspace tools can read run results.
+- **Revise with AI** sends the selected saved HTML and your change request to the current Lightweight model. Save any manual edits first. Provider fees apply. These revisions run without workspace tools or instruction files and cannot be restarted on another runtime. **Reuse original brief** starts a fresh draft.
+
+Run `node qualification/browser-build.mjs` with Playwright installed to check this flow locally with simulated model responses.
 
 ## Imagine
 

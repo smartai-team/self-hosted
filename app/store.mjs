@@ -40,6 +40,9 @@ export function openWorkspace(dir) {
   }
   const settings = () =>
     db.prepare("SELECT runtime,revision,modelId FROM settings WHERE singleton=1").get();
+  db.exec(`CREATE INDEX IF NOT EXISTS build_versions ON runs(
+    json_extract(operation,'$.buildRoot'), json_extract(operation,'$.version')
+  ) WHERE feature='build'`);
   function select(runtime, revision, modelId=null) {
     return (
       db
@@ -138,6 +141,7 @@ export function openWorkspace(dir) {
       if (
         original.status !== "running" ||
         original.runtime === runtime ||
+        (original.feature === "build" && original.operation?.buildBase) ||
         ["imagine", "agent"].includes(original.feature)
       )
         throw Error("RUN_NO_LONGER_ELIGIBLE");

@@ -1,4 +1,5 @@
 import { setupMemory } from "./memory.js";
+import { showBuild } from "./build.js";
 const $ = (id) => document.getElementById(id);
 const memory=setupMemory(api);
 let state;
@@ -109,7 +110,7 @@ $("confirm-restart").onclick = async () => {
   }
 };
 async function load() {
-  state = await api("/api/workspace");
+  state = await api(route === "build" ? "/api/workspace?feature=build" : "/api/workspace");
   listRestarts();
   const setup = !state.runtime || (state.runtime==="lightweight"&&!state.direct.models.some(m=>m.id===state.modelId&&m.configured)) || location.pathname === "/settings";
   $("setup").hidden = !setup;
@@ -231,6 +232,12 @@ async function show(id) {
   title.textContent = run.prompt;
   box.append(title);
   box.scrollIntoView({block:"nearest"});
+  if (run.feature === "build") {
+    showBuild(box, run, state, api, (next) => {
+      history.pushState(null, "", location.pathname + "?run=" + next);
+      show(next).catch(report);
+    }, report);
+  }
   if (run.status === "running") {
     $("status").textContent = "Running " + names[run.feature] + "…";
     monitoring = setTimeout(() => show(id).catch(report), 1000);
@@ -247,33 +254,19 @@ async function show(id) {
   }
   $("status").textContent = run.error || "Complete";
   if (run.status === "complete" && ["imagine", "build"].includes(run.feature)) {
-    const el = document.createElement(
-      run.feature === "build" ? "iframe" : "img",
-    );
-    if (run.feature === "build") {
-      el.setAttribute("sandbox", "");
-      el.title = "Build preview";
-    } else el.alt = run.prompt;
-    el.src =
-      "/api/runs/" + id + (run.feature === "build" ? "/preview" : "/image");
-    box.append(el);
-    if(run.feature==="build"){
-      const details=document.createElement("details");
-      const title=document.createElement("summary");
-      title.textContent="Page source";
-      const code=document.createElement("textarea");
-      code.readOnly=true;code.rows=14;code.value=run.result;
-      code.setAttribute("aria-label","Page source");
-      details.append(title,code);box.append(details);
-    }else{
+    if (run.feature === "imagine") {
+      const el = document.createElement("img");
+      el.alt = run.prompt;
+      el.src = "/api/runs/" + id + "/image";
+      box.append(el);
       const download=document.createElement("a");
       download.href=el.src;download.download="imagine-"+id+".png";download.textContent="Download image";box.append(download);
     }
     const reuse=document.createElement("button");
-    reuse.textContent="Reuse prompt";
+    reuse.textContent=run.originalBrief ? "Reuse original brief" : "Reuse prompt";
     reuse.onclick=async()=>{
       if($("prompt").value && !await window.satConfirm("Replace the current draft with this prompt?"))return;
-      $("feature").value=run.feature;displayFeature();$("prompt").value=run.prompt;$("prompt").focus();
+      $("feature").value=run.feature;displayFeature();$("prompt").value=run.originalBrief || run.prompt;$("prompt").focus();
     };
     box.append(reuse);
   } else {

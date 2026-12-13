@@ -9,7 +9,7 @@ import {
 } from "../dist/factories/factoryWorkflow.js";
 import { executeFactoryTick } from "../dist/factories/execute.js";
 import { generateOpenAiImage } from "../dist/imagine/openaiImage.js";
-import { runBuildCopilotWorkspaceWrite } from "../dist/build/workspaceWrite.js";
+import { buildResult, pageInstructions, revisePage } from "./build.mjs";
 
 async function runFactory(workspace, run, turn) {
   const id = randomUUID();
@@ -150,6 +150,8 @@ export async function execute(
   computers,
   grants={},
 ) {
+  if (run.feature === "build" && run.operation?.buildBase)
+    return revisePage(workspace, run, router, signal);
   // Use the immutable admission record for every step, including Factory handoffs.
   const sat =
     run.feature === "chat" || (run.runtime === "lightweight" && run.feature !== "imagine")
@@ -271,28 +273,9 @@ export async function execute(
     case "build": {
       const answer = await turn({
         ...request,
-        instructions:
-          "Build a single static HTML page for the user's brief. Return the complete HTML document only.",
+        instructions: pageInstructions,
       });
-      const html = answer
-        .replace(/^\s*`{3}(?:html)?\s*/i, "")
-        .replace(/\s*`{3}\s*$/, "");
-      if (!/<html[\s>]/i.test(html)) throw Error("BUILD_INVALID_HTML");
-      const path = "build/" + run.id + "/index.html";
-      let content;
-      const built = await runBuildCopilotWorkspaceWrite({
-        workspaceAgentId: "main",
-        files: [{ path, content: html }],
-        safeRelPath: (value) => {
-          if (value !== path) throw Error("INVALID_PATH");
-          return path;
-        },
-        writeSnapshot: async (files) => {
-          content = files["workspace/" + path];
-        },
-      });
-      if (!built.ok || !content) throw Error("BUILD_WRITE_FAILED");
-      return { text: content };
+      return { text: await buildResult(run.id, answer) };
     }
     case "sms":
     case "connector":
