@@ -101,3 +101,10 @@ main #runs.gallery button{align-self:start}
 #detail:has(pre) h2{font:inherit;background:var(--atelier-surface);border-radius:16px;padding:14px 18px;margin:0 0 24px auto;max-width:85%;width:fit-content;white-space:pre-wrap}
 #detail pre{font-family:var(--mc-font-body);line-height:1.65}
 [data-theme=dark] :is(main a,#navigation nav a[aria-current],#status:not(:empty),.sat-user b){color:color-mix(in srgb,var(--atelier-primary) 45%,white)}
+#project-permission{grid-column:1/-1;font-size:13px;margin:0}
+#project-browser{margin-block:20px}
+#project-browser summary{cursor:pointer;font-weight:600}
+#file-content{font:14px/1.5 var(--mc-font-mono)}
+.connection-list{max-height:40vh;overflow:auto;overscroll-behavior:contain}
+.connection-list>div{padding:12px 4px;border-bottom:1px solid var(--atelier-border);display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+.connection-list>div>span{margin-right:auto}

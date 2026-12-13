@@ -7,6 +7,9 @@ export async function readConnector(configPath, name, signal, send = fetch) {
   const config = JSON.parse(await readFile(configPath, "utf8"));
   if (!Object.hasOwn(config, name)) throw Error("CONNECTOR_NOT_CONFIGURED");
   const { url, bearer } = config[name];
+  return readEndpoint(url,bearer,signal,send);
+}
+export async function readEndpoint(url,bearer,signal,send=fetch){
   const target = new URL(url);
   if (target.protocol !== "https:" || target.username || target.password)
     throw Error("CONNECTOR_CONFIG_INVALID");

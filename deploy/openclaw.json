@@ -51,7 +51,12 @@
       "sat_update_artifact",
       "sat_publish_artifact",
       "sat_create_schedule",
-      "sat_update_schedule"
+      "sat_update_schedule",
+      "sat_project_files",
+      "sat_read_project",
+      "sat_save_file",
+      "sat_run_code",
+      "sat_install_module"
     ],
     "fs": {
       "workspaceOnly": true

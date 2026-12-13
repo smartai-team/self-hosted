@@ -218,3 +218,40 @@ function StepEditor(){
  </div>
 }
 if(["/factories","/workflows"].includes(path)) mount("steps",<StepEditor/>)
+
+type Integration={id:string,title:string,category:string,status:"configured"|"connected"|"authorize"|"setup"}
+function Connectors(){
+ const [list,setList]=useState<Integration[]>([])
+ const [term,search]=useState("")
+ const [error,report]=useState("")
+ const [busy,setBusy]=useState(false)
+ useEffect(()=>{fetch("/api/connectors").then(r=>{if(!r.ok)throw Error();return r.json()}).then(setList).catch(()=>report("Check the connector configuration on your server."))},[])
+ async function link(id:string,remove=false){
+   if(remove&&!await ask("Remove the saved credentials? Scheduled reads will stop working. Revoke access at your provider as well."))return
+   setBusy(true)
+   try{
+    const r=await fetch("/api/oauth/"+(remove?"disconnect":"begin"),{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({id})})
+    if(!r.ok)throw Error()
+    if(remove)location.reload()
+    else location.assign((await r.json()).url)
+   }catch{report("Open Connectors in your browser at the configured HTTPS address and try again.");setBusy(false)}
+ }
+ const matches=list.filter(c=>(c.title+" "+c.category+" "+c.id).toLowerCase().includes(term.toLowerCase())).sort((a,b)=>Number(a.status==="setup")-Number(b.status==="setup")||a.title.localeCompare(b.title))
+ return <section>
+ <p>Manage OAuth in a web browser. Only configured read endpoints can run. Your AI provider receives the returned data.</p>
+ <input type="search" aria-label="Search connectors" placeholder="Find a connector" value={term} onChange={e=>search(e.target.value)}/>
+ {error&&<p role="alert">{error}</p>}
+ <div className="connection-list">{matches.map(row=><div key={row.id}>
+  <span>{row.title}<small>{row.category} · {row.id}</small></span>
+  {row.status==="authorize"?<UiButton disabled={busy} onClick={()=>link(row.id)}>Connect</UiButton>:row.status==="setup"?<small>Server setup required</small>:<>
+   <UiButton onClick={()=>{
+    const name=document.getElementById("name") as HTMLInputElement
+    if(name.disabled||document.getElementById("kind")?.hasAttribute("disabled")){report("Finish the current edit first.");return}
+    name.value=row.title;(document.getElementById("slug") as HTMLInputElement).value=row.id;name.focus()
+   }}>Use</UiButton>
+   {row.status==="connected"&&<UiButton disabled={busy} onClick={()=>link(row.id,true)}>Disconnect</UiButton>}
+  </>}
+ </div>)}</div>
+ <small>{matches.length} of {list.length} catalog entries</small></section>
+}
+if(path==="/connectors")mount("catalog",<Connectors/>)

@@ -16,6 +16,7 @@
         <h1 id="setup-title">Choose your runtime</h1>
         <form id="runtime-form">
           <fieldset id="choices"><legend>Workspace runtime</legend></fieldset>
+          <label id="direct-label" hidden>AI model<select id="direct-model"></select><small>New Lightweight runs send workspace context to the selected provider. Images use the separate OpenAI image key.</small></label>
           <p>
             New runs use the saved runtime. You can let active runs finish or
             restart them individually after saving.
@@ -61,10 +62,19 @@
           <label id="action-permission" hidden
             ><input id="allow-actions" type="checkbox" /> Allow edits, computer requests and paid runs with my key. Publishing and schedules still require review.</label
           >
+          <label id="project-permission" hidden><input id="allow-project" type="checkbox"/> Allow code and project files for this message. The model can read and edit saved files and notes. Sandbox results go to your AI provider.</label>
           <label for="prompt" id="brief-label">Brief</label
           ><textarea id="prompt" rows="4" maxlength="6000" required></textarea
           ><div id="run-button"><button id="submit" type="submit">Run</button></div>
         </form>
+        <details id="project-browser"><summary>Project files and memory</summary>
+          <p>Saved across sessions. Keep credentials out of these files. Use memory/ for shared notes.</p>
+          <select id="file-select" aria-label="Saved file"></select>
+          <label>File name<input id="file-path" placeholder="report.py" maxlength="180"></label>
+          <label>Content<textarea id="file-content" rows="7" maxlength="64000"></textarea></label>
+          <button id="file-save">Save file</button><button id="file-remove">Delete file</button>
+          <p role="status" id="file-status"></p>
+        </details>
         <h2 id="recent-title">Recent runs</h2>
         <div id="runs"></div>
 

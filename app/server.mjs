@@ -1,3 +1,6 @@
+import {oauthClients} from "./oauth.mjs";
+import {project} from "./project.mjs";
+import { availableModels } from "../dist/runtime/direct.js";
 import { chatActions } from "./chat-actions.mjs";
 import { computerSessions } from "./computer.mjs";
 import http from "node:http";
@@ -43,9 +46,16 @@ export function startWorkspace(env = process.env) {
   );
   const workspace = openWorkspace(env.SAT_DATA_DIR || "./workspace-data");
   const operations = workspaceOperations(workspace.db);
+  const oauth=oauthClients(workspace.db,env);
+  const files=project(workspace.db);
   const reviews = chatActions(workspace.db);
   const router = createRuntimeRouter(env);
-  const computers = computerSessions(router);
+  const computers = computerSessions({ ...router, selectedModel:()=>{
+    const state=workspace.settings();
+    if(state.runtime==="lightweight"&&state.modelId)return state.modelId;
+    const preferred=env.SAT_LIGHTWEIGHT_MODEL||"gpt-4.1-mini";
+    return preferred.includes("/")?preferred:"openai/"+preferred;
+  }});
   const pending = new Map();
   const options = () =>
     Object.entries(runtimeLabels).map(([id, label]) => ({
@@ -53,7 +63,7 @@ export function startWorkspace(env = process.env) {
       label,
       configured: router.configured(id),
     }));
-  function launch(run, allowActions = false) {
+  function launch(run, allowActions = false, projectAccess=false) {
     const startChild =
       allowActions && run.feature === "chat"
         ? (feature, brief, operation = null) => {
@@ -88,10 +98,11 @@ export function startWorkspace(env = process.env) {
       workspace,
       run,
       router,
-      env,
+      {...env,oauth},
       controller.signal,
       startChild,
       computers,
+      {project:projectAccess,packages:env.SAT_MODULE_LIBRARY},
     )
       .then(({ text, image }) => {
         workspace.db
@@ -143,6 +154,12 @@ export function startWorkspace(env = process.env) {
     );
     try {
       const path = new URL(req.url, "http://localhost").pathname;
+      if(req.method==="GET"&&path.startsWith("/oauth/callback/")){
+        try{
+          const cookie=await oauth.callback(path.slice("/oauth/callback/".length),new URL(req.url,"http://localhost").searchParams,req.headers.cookie,req.headers.host);
+          res.writeHead(303,{"Set-Cookie":cookie,Location:"/connectors?linked=1"});return res.end();
+        }catch{return reply(400,{error:"OAUTH_CONNECTION_FAILED"})}
+      }
       if (req.method === "GET" && path.startsWith("/published/")) {
         const id = path.slice("/published/".length);
         const artifact = uuid.test(id) && operations.get(id);
@@ -181,8 +198,20 @@ export function startWorkspace(env = process.env) {
         res.writeHead(200, { "Content-Type": type + "; charset=utf-8" });
         return res.end(data);
       }
+      if(req.method==="GET"&&path==="/api/project")return reply(200,files.list());
+      if(req.method==="GET"&&path==="/api/project/file"){
+        try{return reply(200,files.get(new URL(req.url,"http://localhost").searchParams.get("path"))??null)}
+        catch{return reply(400,{error:"INVALID_FILE"})}
+      }
+      if(req.method==="GET"&&path==="/api/connectors"){
+        try{return reply(200,oauth.catalog(await connectorNames(env.SAT_CONNECTORS_FILE)))}
+        catch{return reply(503,{error:"CONNECTOR_CONFIG_UNAVAILABLE"})}
+      }
       if (req.method === "GET" && path === "/api/connector-names") {
-        try { return reply(200, { names: await connectorNames(env.SAT_CONNECTORS_FILE) }); }
+        try {
+          const names=await connectorNames(env.SAT_CONNECTORS_FILE);
+          return reply(200,{names:[...names.filter(id=>!oauth.has(id)),...oauth.catalog(names).filter(c=>c.status==="connected").map(c=>c.id)]});
+        }
         catch { return reply(503, { error: "CONNECTOR_CONFIG_UNAVAILABLE" }); }
       }
       if (req.method === "GET" && path === "/api/operations")
@@ -204,6 +233,7 @@ export function startWorkspace(env = process.env) {
           .all();
         return reply(200, {
           ...workspace.settings(),
+          direct:availableModels(env),
           options: options(),
           restartable: workspace.db
             .prepare(
@@ -245,6 +275,8 @@ export function startWorkspace(env = process.env) {
       if (
         req.method !== "POST" ||
         ![
+          "/api/oauth/begin","/api/oauth/disconnect",
+          "/api/project/save","/api/project/delete",
           "/api/runtime",
           "/api/chat/review",
           "/api/sms/inbound",
@@ -281,7 +313,7 @@ export function startWorkspace(env = process.env) {
       const chunks = [];
       for await (const chunk of req) {
         size += chunk.length;
-        if (size > (device && path === "/api/computer/next" ? 1100000 : 32000))
+        if (size > (device && path === "/api/computer/next" ? 1100000 : path==="/api/project/save"?400000:32000))
           return reply(413, { error: "REQUEST_TOO_LARGE" });
         chunks.push(chunk);
       }
@@ -416,12 +448,26 @@ export function startWorkspace(env = process.env) {
           throw error;
         }
       }
+      if(path==="/api/oauth/begin"||path==="/api/oauth/disconnect"){
+        if(!oauth.has(body.id)||req.headers.origin!==env.SAT_PUBLIC_ORIGIN)return reply(403,{error:"OAUTH_ORIGIN_REQUIRED"});
+        if(path.endsWith("disconnect")){oauth.disconnect(body.id);return reply(200,{ok:true})}
+        const {cookie,url}=oauth.begin(body.id);
+        res.setHeader("Set-Cookie",cookie);return reply(200,{url});
+      }
+      if(path==="/api/project/save"||path==="/api/project/delete"){
+        try{return reply(200,files.change(body,"owner",path.endsWith("delete")))}
+        catch(e){return reply(409,{error:["REVISION_CHANGED","PROJECT_FULL"].includes(e.message)?e.message:"INVALID_FILE"})}
+      }
       if (path === "/api/runtime") {
         if (!isRuntimeId(body.runtime) || !Number.isSafeInteger(body.revision))
           return reply(400, { error: "INVALID_RUNTIME" });
         if (!router.configured(body.runtime))
           return reply(409, { error: "RUNTIME_NOT_CONFIGURED" });
-        if (!workspace.select(body.runtime, body.revision))
+        const direct=availableModels(env);
+        const modelId=body.runtime==="lightweight"?body.modelId??direct.initial:null;
+        if(body.runtime==="lightweight"&&!direct.models.some(m=>m.id===modelId&&m.configured))
+          return reply(409,{error:"MODEL_UNAVAILABLE"});
+        if (!workspace.select(body.runtime, body.revision, modelId))
           return reply(409, { error: "SETTINGS_CHANGED" });
         return reply(200, workspace.settings());
       }
@@ -450,7 +496,7 @@ export function startWorkspace(env = process.env) {
       if (!run) return reply(409, { error: "SELECT_RUNTIME_FIRST" });
       if (run.prompt !== prompt || run.feature !== body.feature)
         return reply(409, { error: "REQUEST_ID_IN_USE" });
-      if (added) launch(run, body.allowActions === true);
+      if (added) launch(run, body.allowActions === true, body.feature==="chat"&&body.allowProject===true);
       return reply(added ? 202 : 200, run);
     } catch {
       return reply(500, { error: "WORKSPACE_ERROR" });

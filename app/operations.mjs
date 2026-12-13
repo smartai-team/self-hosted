@@ -148,7 +148,7 @@ export async function runOperation(workspace, run, turn, root, env, signal) {
       prompt,
     });
   if (def.kind === "connector") {
-    const data = await readConnector(
+    const data = env.oauth?.has(def.connector) ? await env.oauth.read(def.connector,signal) : await readConnector(
       env.SAT_CONNECTORS_FILE,
       def.connector,
       signal,

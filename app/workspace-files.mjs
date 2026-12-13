@@ -13,6 +13,7 @@ const extensions = new Set([
   ".css",
   ".js",
   ".ts",
+  ".py",
   ".xml",
   ".toml",
 ]);

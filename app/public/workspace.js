@@ -12,7 +12,7 @@ const names = {
 const descriptions = {
   openclaw: "Uses your OpenClaw gateway.",
   hermes: "Uses your Hermes Agent server.",
-  lightweight: "Runs directly with your AI key.",
+  lightweight: "Uses the provider you choose. No agent gateway needed.",
 };
 async function api(path, body) {
   const res = await fetch(
@@ -109,7 +109,7 @@ $("confirm-restart").onclick = async () => {
 async function load() {
   state = await api("/api/workspace");
   listRestarts();
-  const setup = !state.runtime || location.pathname === "/settings";
+  const setup = !state.runtime || (state.runtime==="lightweight"&&!state.direct.models.some(m=>m.id===state.modelId&&m.configured)) || location.pathname === "/settings";
   $("setup").hidden = !setup;
   $("workspace").hidden = setup || route === "dashboard";
   if (!setup && route === "dashboard") return;
@@ -139,10 +139,19 @@ async function load() {
       label.append(info);
       choices.append(label);
     }
+    const picker=$("direct-model");
+    picker.replaceChildren(...state.direct.models.map(({id,configured})=>{
+      const option=new Option(id+(configured?"":" · key required"),id);
+      option.disabled=!configured;
+      return option;
+    }));
+    picker.value=state.direct.models.some(m=>m.id===state.modelId&&m.configured)?state.modelId:state.direct.initial||"";
+    choices.onchange=()=>{$("direct-label").hidden=choices.querySelector("input:checked")?.value!=="lightweight"};
+    choices.onchange();
     return;
   }
   updateActionControl();
-  $("active").textContent = runtimeName(state.runtime);
+  $("active").textContent = state.runtime==="lightweight" ? state.modelId||state.direct.initial : runtimeName(state.runtime);
   $("runs").replaceChildren();
   $("runs").classList.toggle("gallery",route==="imagine");
   for (const run of state.runs) {
@@ -290,6 +299,7 @@ $("runtime-form").onsubmit = async (event) => {
   try {
     await api("/api/runtime", {
       runtime: new FormData(event.target).get("runtime"),
+      modelId:$("direct-model").value,
       revision: state.revision,
     });
     if (location.pathname === "/settings") {
@@ -314,6 +324,8 @@ function updateActionControl() {
   const eligible =
     $("feature").value === "chat";
   $("action-permission").hidden = !eligible;
+  $("project-permission").hidden=!eligible;
+  if(!eligible)$("allow-project").checked=false;
   if (!eligible) $("allow-actions").checked = false;
 }
 
@@ -339,16 +351,18 @@ $("run-form").onsubmit = async (event) => {
     prompt = $("prompt").value.trim();
   const allowActions =
     !$("action-permission").hidden && $("allow-actions").checked;
+  const allowProject=feature==="chat"&&$("allow-project").checked;
   if (
-    !draftRequest ||
+    !draftRequest || allowProject!==draftRequest.allowProject ||
     allowActions !== draftRequest.allowActions ||
     feature !== draftRequest.feature ||
     prompt !== draftRequest.prompt
   )
-    draftRequest = { id: crypto.randomUUID(), feature, prompt, allowActions };
+    draftRequest = { id: crypto.randomUUID(), feature, prompt, allowActions, allowProject };
   try {
     const run = await api("/api/runs", draftRequest);
     draftRequest = null;
+    $("allow-project").checked=false;
     $("allow-actions").checked = false;
     $("prompt").value = "";
     await load();
@@ -373,3 +387,39 @@ window.addEventListener("popstate", () => {
  if(id && /^[a-f0-9-]{36}$/i.test(id)) show(id).catch(report);
  else { ++displayRequest; clearTimeout(monitoring); $("detail").replaceChildren(); $("status").textContent=""; }
 });
+
+let opened=null,editingFile=false,fileEpoch=0;
+const fileError=e=>{$("file-status").textContent=e.message};
+async function browseFiles(){
+ const files=await api("/api/project");
+ $("file-select").replaceChildren(new Option("New file",""),...files.map(f=>new Option(f.path,f.path)));
+ $("file-select").value=opened?.path||"";
+}
+function openFile(file){
+ opened=file;editingFile=false;
+ $("file-path").value=file?.path||"";
+ $("file-path").disabled=!!file;
+ $("file-content").value=file?.text||"";
+ $("file-remove").disabled=!file;
+}
+openFile(null);
+$("project-browser").ontoggle=()=>{if($("project-browser").open)browseFiles().catch(fileError)};
+for(const id of ["file-path","file-content"])$(id).oninput=()=>{editingFile=true;fileEpoch++};
+$("file-select").onchange=async()=>{
+ const name=$("file-select").value;
+ if(editingFile&&!await window.satConfirm("Discard local file edits?")){$("file-select").value=opened?.path||"";return}
+ const epoch=++fileEpoch;
+ try{
+  const file=name?await api("/api/project/file?path="+encodeURIComponent(name)):null;
+  if(epoch===fileEpoch){openFile(file);$("file-status").textContent=""}
+ }catch(e){fileError(e)}
+};
+for(const op of ["save","remove"])$("file-"+op).onclick=async()=>{
+ const path=$("file-path").value,text=op==="save"?$("file-content").value:"";
+ if(op==="remove"&&!await window.satConfirm("Delete "+path+"?"))return;
+ const epoch=++fileEpoch;
+ try{
+  const result=await api("/api/project/"+(op==="save"?"save":"delete"),{path,text,revision:opened?.revision||0});
+  if(epoch===fileEpoch){openFile(op==="save"?{...result,text}:null);await browseFiles();$("file-status").textContent=op==="save"?"Saved":"Removed"}
+ }catch(e){fileError(e)}
+};

@@ -148,6 +148,7 @@ export async function execute(
   signal,
   startChild,
   computers,
+  grants={},
 ) {
   // Use the immutable admission record for every step, including Factory handoffs.
   const sat =
@@ -159,6 +160,7 @@ export async function execute(
           startChild,
           signal,
           run.feature === "chat" ? computers : undefined,
+          grants,
         )
       : undefined;
   const sharedGuidance = !sat && ["chat", "build", "factory"].includes(run.feature)
@@ -167,6 +169,9 @@ export async function execute(
     signal.throwIfAborted();
     return router.run(run.runtime, {
       ...request,
+      // A pre-picker workspace used OpenAI. Never switch its old schedule or
+      // in-flight chat to another provider just because a key was removed.
+      modelId: run.modelId ?? (run.runtime==="lightweight"?"openai/"+(env.SAT_LIGHTWEIGHT_MODEL||"gpt-4.1-mini").replace(/^openai\//,""):undefined),
       ...(sat
         ? {
             toolkit: sat.toolkit,
@@ -249,9 +254,9 @@ export async function execute(
       }
       const rows = workspace.db
         .prepare(
-          "SELECT prompt,result FROM runs WHERE feature='chat' AND status='complete' ORDER BY rowid DESC LIMIT 12",
+          "SELECT prompt,result FROM runs WHERE feature='chat' AND status='complete' AND runtime=? AND modelId IS ? ORDER BY rowid DESC LIMIT 12",
         )
-        .all();
+        .all(run.runtime,run.modelId??null);
       const history = rows.reverse().flatMap((r) => [
         { role: "user", content: r.prompt },
         { role: "assistant", content: r.result },

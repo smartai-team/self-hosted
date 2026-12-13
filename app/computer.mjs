@@ -71,6 +71,7 @@ export function computerSessions(router, now = Date.now) {
     const token = randomBytes(32).toString("base64url");
     const s = {
       id: randomUUID(),
+      modelId:router.selectedModel?.(),
       surface: type,
       expires: now() + 15 * 60_000,
       busy: false,
@@ -146,6 +147,7 @@ export function computerSessions(router, now = Date.now) {
     s.proposal = null;
     try {
       const reply = await router.run("lightweight", {
+        modelId:s.modelId,
         agent: "main",
         session: s.id,
         reviewedWindowJpeg,

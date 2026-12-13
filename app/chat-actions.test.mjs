@@ -237,7 +237,7 @@ test("the OpenClaw allowlist matches only native read and registered owner tools
   const config = JSON.parse(
     await readFile(new URL("../deploy/openclaw.json", import.meta.url), "utf8"),
   );
-  const { toolkit } = await createSatTools(ws, run, root, () => {}, signal, {});
+  const { toolkit } = await createSatTools(ws, run, root, () => {}, signal, {},{project:true,packages:root});
   assert.deepEqual(
     config.tools.allow.sort(),
     ["read", ...toolkit.definitions.map((item) => item.name)].sort(),

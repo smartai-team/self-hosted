@@ -18,6 +18,10 @@ Choose **Smart AI Team Lightweight**, **OpenClaw**, or **Hermes Agent**. Switch 
 
 The [quick example](#try-a-workflow) ends with the editor’s draft. The last three agents illustrate how you could extend it with your own CRM, evaluations, and email delivery rules.
 
+## Run Lightweight on its own
+
+Use the [single-container setup](docs/direct.md) to choose an AI provider and run Python, JavaScript or virtual shell commands without starting either agent gateway. Includes project files, saved notes and a connector directory with customer-managed OAuth.
+
 ## Quick start
 
 You’ll need **Git**, **Docker Engine 25+**, **Docker Compose 2.20.2+**, **OpenSSL**, and an **OpenAI API key** with access to text and image models. Each installation has one trusted owner.
@@ -47,7 +51,7 @@ Running on a remote server? Open an SSH tunnel from your computer with `ssh -L 3
 
 Use your web browser or [build the Mac, iPhone and iPad apps](clients/apple). Choose Cloud sign-in or **Open self-hosted workspace**. On your phone you’ll need the HTTPS address of your server. The Apple apps show the self-hosted web workspace in an isolated WebKit view.
 
-**Preview scope.** This single-owner edition shares Cloud’s design system, controls, navigation artwork and board columns. You can drag tasks between columns, arrange Factory steps, preview generated pages and browse generated images. Chat history is organized by runs. The complete Cloud team editor, collaborative chat, project IDE, media canvas, hosted connector catalog and managed OAuth are outside this release. [See what is shared and how to verify it](packages/ui).
+**Preview scope.** This single-owner edition shares Cloud’s design system, controls, navigation artwork and board columns. You can drag tasks between columns, arrange Factory steps, preview generated pages and browse generated images. Chat history is organized by runs. Cloud’s team editor, collaborative chat, project IDE, media canvas and managed OAuth remain separate. The self-hosted directory lists available setup options for each service. [See what is shared and how to verify it](packages/ui).
 
 ## Try a workflow
 

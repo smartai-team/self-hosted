@@ -4,6 +4,8 @@
 
 Run an owner-operated workspace for Chat, Build, Imagine, and Factories on your own server. You supply the server and an OpenAI API key with access to the text and image models. Model providers bill your account for usage.
 
+See [Lightweight without gateways](direct.md) for a single-container install, model picker, project sandbox and OAuth setup. The following instructions cover the three-harness deployment.
+
 ## Install
 
 Install Docker Engine 25 or later, Compose 2.20.2 or later, and OpenSSL. Compose waits for both agent gateways to become ready on first startup. Run the following command from the repository root.
@@ -22,7 +24,7 @@ Open **http://127.0.0.1:3780** and sign in as **owner** using the generated `SAT
 
 ## Choose a runtime
 
-First launch asks you to choose **OpenClaw**, **Hermes Agent**, or **Smart AI Team Lightweight**. OpenClaw and Hermes have their own bundled gateway containers. Lightweight is a SAT harness that uses the OpenAI Responses API to read workspace context, call tools and continue the turn with their results. All three can use the same provider key.
+First launch asks you to choose **OpenClaw**, **Hermes Agent**, or **Smart AI Team Lightweight**. OpenClaw and Hermes have their own bundled gateway containers. Lightweight is a SAT harness that uses direct provider APIs to read workspace context, call tools and continue the turn with their results. All three can use the same provider key.
 
 Change the workspace choice under **Settings**. New chats, Builds, and Factory runs use the saved choice. Active runs finish on their original runtime unless you select **Restart on…** for a particular run and confirm. Restart sends the original brief to the newly saved runtime. A Factory repeats from its first step. An outstanding provider request may still finish and bill your account. Both attempts appear in history. Recent runs preserve replies, HTML previews, images, and Factory results in the workspace volume.
 

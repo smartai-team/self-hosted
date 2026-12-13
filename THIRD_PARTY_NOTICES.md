@@ -105,3 +105,7 @@ AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
 LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
+
+## Optional code execution
+
+The workspace uses Runno Sandbox and Runno WASI (MIT), just-bash (Apache-2.0) and modern-tar. The pinned packages retain their license files. Runno supplies the Python and QuickJS WebAssembly runtimes. See [Runno](https://github.com/taybenlor/runno), [Python](https://docs.python.org/3/license.html), [QuickJS](https://bellard.org/quickjs/) and [just-bash](https://github.com/vercel-labs/just-bash).

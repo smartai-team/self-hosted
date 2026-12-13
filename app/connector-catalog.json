@@ -1,0 +1,788 @@
+[
+  {
+    "id": "slack",
+    "title": "Slack",
+    "category": "Communication",
+    "auth": "oauth"
+  },
+  {
+    "id": "microsoft-teams",
+    "title": "Microsoft Teams",
+    "category": "Communication",
+    "auth": "oauth-app"
+  },
+  {
+    "id": "zoom",
+    "title": "Zoom",
+    "category": "Communication",
+    "auth": "api-key"
+  },
+  {
+    "id": "google-meet",
+    "title": "Google Meet",
+    "category": "Communication",
+    "auth": "oauth"
+  },
+  {
+    "id": "mcp",
+    "title": "MCP",
+    "category": "Automation Platform",
+    "auth": "mcp"
+  },
+  {
+    "id": "openai",
+    "title": "OpenAI",
+    "category": "Model Providers",
+    "auth": "api-key"
+  },
+  {
+    "id": "anthropic",
+    "title": "Anthropic",
+    "category": "Model Providers",
+    "auth": "api-key"
+  },
+  {
+    "id": "gemini",
+    "title": "Google Gemini",
+    "category": "Model Providers",
+    "auth": "api-key"
+  },
+  {
+    "id": "google-cloud",
+    "title": "Google Cloud",
+    "category": "Model Providers",
+    "auth": "api-key"
+  },
+  {
+    "id": "telegram",
+    "title": "Telegram",
+    "category": "Communication",
+    "auth": "api-key"
+  },
+  {
+    "id": "whatsapp",
+    "title": "WhatsApp",
+    "category": "Communication",
+    "auth": "api-key"
+  },
+  {
+    "id": "twilio",
+    "title": "Twilio",
+    "category": "Communication",
+    "auth": "api-key"
+  },
+  {
+    "id": "sendgrid",
+    "title": "SendGrid",
+    "category": "Communication",
+    "auth": "api-key"
+  },
+  {
+    "id": "stripe",
+    "title": "Stripe",
+    "category": "Finance",
+    "auth": "oauth"
+  },
+  {
+    "id": "meta-ads",
+    "title": "Meta Ads",
+    "category": "Marketing",
+    "auth": "oauth"
+  },
+  {
+    "id": "google-ads",
+    "title": "Google Ads",
+    "category": "Marketing",
+    "auth": "oauth"
+  },
+  {
+    "id": "tiktok-ads",
+    "title": "TikTok Ads",
+    "category": "Marketing",
+    "auth": "api-key"
+  },
+  {
+    "id": "webflow",
+    "title": "Webflow",
+    "category": "Marketing",
+    "auth": "oauth"
+  },
+  {
+    "id": "browser",
+    "title": "Browser",
+    "category": "Automation Platform",
+    "auth": "api-key"
+  },
+  {
+    "id": "apify",
+    "title": "Apify",
+    "category": "Automation Platform",
+    "auth": "api-key"
+  },
+  {
+    "id": "notion",
+    "title": "Notion",
+    "category": "Knowledge",
+    "auth": "oauth"
+  },
+  {
+    "id": "obsidian",
+    "title": "Obsidian",
+    "category": "Knowledge",
+    "auth": "api-key"
+  },
+  {
+    "id": "google-drive",
+    "title": "Google Drive",
+    "category": "Knowledge",
+    "auth": "oauth"
+  },
+  {
+    "id": "supabase",
+    "title": "Supabase",
+    "category": "Data",
+    "auth": "api-key"
+  },
+  {
+    "id": "n8n",
+    "title": "n8n",
+    "category": "Automation Platform",
+    "auth": "api-key"
+  },
+  {
+    "id": "gmail",
+    "title": "Gmail",
+    "category": "Productivity",
+    "auth": "oauth"
+  },
+  {
+    "id": "gcal",
+    "title": "GCal",
+    "category": "Productivity",
+    "auth": "oauth"
+  },
+  {
+    "id": "jira",
+    "title": "Jira",
+    "category": "Project Operations",
+    "auth": "oauth"
+  },
+  {
+    "id": "linear",
+    "title": "Linear",
+    "category": "Project Operations",
+    "auth": "api-key"
+  },
+  {
+    "id": "asana",
+    "title": "Asana",
+    "category": "Project Operations",
+    "auth": "oauth"
+  },
+  {
+    "id": "salesforce",
+    "title": "Salesforce",
+    "category": "Support/Sales",
+    "auth": "oauth-app"
+  },
+  {
+    "id": "hubspot",
+    "title": "HubSpot",
+    "category": "Support/Sales",
+    "auth": "oauth"
+  },
+  {
+    "id": "gohighlevel",
+    "title": "GoHighLevel",
+    "category": "Support/Sales",
+    "auth": "api-key"
+  },
+  {
+    "id": "zapier",
+    "title": "Zapier",
+    "category": "Automation Platform",
+    "auth": "webhook"
+  },
+  {
+    "id": "discord",
+    "title": "Discord",
+    "category": "Communication",
+    "auth": "api-key"
+  },
+  {
+    "id": "mailchimp",
+    "title": "Mailchimp",
+    "category": "Communication",
+    "auth": "api-key"
+  },
+  {
+    "id": "airtable",
+    "title": "Airtable",
+    "category": "Data",
+    "auth": "api-key"
+  },
+  {
+    "id": "bing",
+    "title": "Bing Search",
+    "category": "Data",
+    "auth": "api-key"
+  },
+  {
+    "id": "excel",
+    "title": "Microsoft Excel",
+    "category": "Productivity",
+    "auth": "api-key"
+  },
+  {
+    "id": "workspace-sql",
+    "title": "Workspace SQL",
+    "category": "Data",
+    "auth": "api-key"
+  },
+  {
+    "id": "zendesk",
+    "title": "Zendesk",
+    "category": "Support/Sales",
+    "auth": "api-key"
+  },
+  {
+    "id": "github",
+    "title": "GitHub",
+    "category": "Engineering",
+    "auth": "oauth"
+  },
+  {
+    "id": "gitlab",
+    "title": "GitLab",
+    "category": "Engineering",
+    "auth": "api-key"
+  },
+  {
+    "id": "bitbucket",
+    "title": "Bitbucket",
+    "category": "Engineering",
+    "auth": "oauth"
+  },
+  {
+    "id": "git-https",
+    "title": "Git (HTTPS)",
+    "category": "Engineering",
+    "auth": "api-key"
+  },
+  {
+    "id": "pagerduty",
+    "title": "PagerDuty",
+    "category": "Engineering",
+    "auth": "api-key"
+  },
+  {
+    "id": "confluence",
+    "title": "Confluence",
+    "category": "Knowledge",
+    "auth": "api-key"
+  },
+  {
+    "id": "sharepoint",
+    "title": "SharePoint",
+    "category": "Knowledge",
+    "auth": "oauth-app"
+  },
+  {
+    "id": "google-business-profile",
+    "title": "Google Business Profile",
+    "category": "Support/Sales",
+    "auth": "api-key"
+  },
+  {
+    "id": "posthog",
+    "title": "PostHog",
+    "category": "Data",
+    "auth": "api-key"
+  },
+  {
+    "id": "mixpanel",
+    "title": "Mixpanel",
+    "category": "Data",
+    "auth": "api-key"
+  },
+  {
+    "id": "datadog",
+    "title": "Datadog",
+    "category": "Engineering",
+    "auth": "api-key"
+  },
+  {
+    "id": "paypal",
+    "title": "PayPal",
+    "category": "Finance",
+    "auth": "oauth-app"
+  },
+  {
+    "id": "http-webhook",
+    "title": "HTTP / Webhook",
+    "category": "Automation Platform",
+    "auth": "webhook"
+  },
+  {
+    "id": "mysql",
+    "title": "MySQL",
+    "category": "Data",
+    "auth": "api-key"
+  },
+  {
+    "id": "postgresql",
+    "title": "PostgreSQL",
+    "category": "Data",
+    "auth": "api-key"
+  },
+  {
+    "id": "aws",
+    "title": "AWS",
+    "category": "Engineering",
+    "auth": "api-key"
+  },
+  {
+    "id": "amazon-ses",
+    "title": "Amazon SES",
+    "category": "Communication",
+    "auth": "api-key"
+  },
+  {
+    "id": "zoho",
+    "title": "Zoho",
+    "category": "Support/Sales",
+    "auth": "oauth-app"
+  },
+  {
+    "id": "woocommerce",
+    "title": "WooCommerce",
+    "category": "Support/Sales",
+    "auth": "api-key"
+  },
+  {
+    "id": "snowflake",
+    "title": "Snowflake",
+    "category": "Data",
+    "auth": "api-key"
+  },
+  {
+    "id": "mongodb",
+    "title": "MongoDB",
+    "category": "Data",
+    "auth": "api-key"
+  },
+  {
+    "id": "spotify",
+    "title": "Spotify",
+    "category": "Communication",
+    "auth": "oauth-app"
+  },
+  {
+    "id": "trello",
+    "title": "Trello",
+    "category": "Project Operations",
+    "auth": "api-key"
+  },
+  {
+    "id": "firebase",
+    "title": "Firebase",
+    "category": "Engineering",
+    "auth": "api-key"
+  },
+  {
+    "id": "shopify",
+    "title": "Shopify",
+    "category": "Support/Sales",
+    "auth": "api-key"
+  },
+  {
+    "id": "mailgun",
+    "title": "Mailgun",
+    "category": "Communication",
+    "auth": "api-key"
+  },
+  {
+    "id": "twitch",
+    "title": "Twitch",
+    "category": "Communication",
+    "auth": "oauth-app"
+  },
+  {
+    "id": "activecampaign",
+    "title": "ActiveCampaign",
+    "category": "Communication",
+    "auth": "api-key"
+  },
+  {
+    "id": "higgsfield",
+    "title": "Higgsfield",
+    "category": "Marketing",
+    "auth": "api-key"
+  },
+  {
+    "id": "seegen",
+    "title": "SeeGen",
+    "category": "Marketing",
+    "auth": "api-key"
+  },
+  {
+    "id": "elevenlabs",
+    "title": "ElevenLabs",
+    "category": "Communication",
+    "auth": "api-key"
+  },
+  {
+    "id": "heygen",
+    "title": "HeyGen",
+    "category": "Marketing",
+    "auth": "api-key"
+  },
+  {
+    "id": "brevo",
+    "title": "Brevo",
+    "category": "Communication",
+    "auth": "api-key"
+  },
+  {
+    "id": "bigmarker",
+    "title": "BigMarker",
+    "category": "Communication",
+    "auth": "api-key"
+  },
+  {
+    "id": "canva",
+    "title": "Canva",
+    "category": "Productivity",
+    "auth": "api-key"
+  },
+  {
+    "id": "figma",
+    "title": "Figma",
+    "category": "Productivity",
+    "auth": "api-key"
+  },
+  {
+    "id": "clickup",
+    "title": "ClickUp",
+    "category": "Project Operations",
+    "auth": "api-key"
+  },
+  {
+    "id": "apollo",
+    "title": "Apollo",
+    "category": "Support/Sales",
+    "auth": "api-key"
+  },
+  {
+    "id": "amplitude",
+    "title": "Amplitude",
+    "category": "Data",
+    "auth": "api-key"
+  },
+  {
+    "id": "sentry",
+    "title": "Sentry",
+    "category": "Engineering",
+    "auth": "api-key"
+  },
+  {
+    "id": "vercel",
+    "title": "Vercel",
+    "category": "Engineering",
+    "auth": "api-key"
+  },
+  {
+    "id": "cloudflare",
+    "title": "Cloudflare",
+    "category": "Engineering",
+    "auth": "api-key"
+  },
+  {
+    "id": "ramp",
+    "title": "Ramp",
+    "category": "Finance",
+    "auth": "api-key"
+  },
+  {
+    "id": "greenhouse",
+    "title": "Greenhouse",
+    "category": "Support/Sales",
+    "auth": "api-key"
+  },
+  {
+    "id": "clockify",
+    "title": "Clockify",
+    "category": "Project Operations",
+    "auth": "api-key"
+  },
+  {
+    "id": "monday",
+    "title": "monday.com",
+    "category": "Project Operations",
+    "auth": "api-key"
+  },
+  {
+    "id": "wix",
+    "title": "Wix",
+    "category": "Support/Sales",
+    "auth": "api-key"
+  },
+  {
+    "id": "square",
+    "title": "Square",
+    "category": "Finance",
+    "auth": "api-key"
+  },
+  {
+    "id": "neon",
+    "title": "Neon",
+    "category": "Data",
+    "auth": "api-key"
+  },
+  {
+    "id": "onedrive",
+    "title": "OneDrive",
+    "category": "Productivity",
+    "auth": "api-key"
+  },
+  {
+    "id": "klaviyo",
+    "title": "Klaviyo",
+    "category": "Communication",
+    "auth": "api-key"
+  },
+  {
+    "id": "instagram",
+    "title": "Instagram",
+    "category": "Communication",
+    "auth": "api-key"
+  },
+  {
+    "id": "facebook",
+    "title": "Facebook",
+    "category": "Communication",
+    "auth": "api-key"
+  },
+  {
+    "id": "youtube",
+    "title": "YouTube",
+    "category": "Communication",
+    "auth": "api-key"
+  },
+  {
+    "id": "pinterest",
+    "title": "Pinterest",
+    "category": "Communication",
+    "auth": "api-key"
+  },
+  {
+    "id": "google-forms",
+    "title": "Google Forms",
+    "category": "Productivity",
+    "auth": "api-key"
+  },
+  {
+    "id": "typeform",
+    "title": "Typeform",
+    "category": "Productivity",
+    "auth": "api-key"
+  },
+  {
+    "id": "jotform",
+    "title": "Jotform",
+    "category": "Productivity",
+    "auth": "api-key"
+  },
+  {
+    "id": "dropbox",
+    "title": "Dropbox",
+    "category": "Productivity",
+    "auth": "api-key"
+  },
+  {
+    "id": "pipedrive",
+    "title": "Pipedrive",
+    "category": "Support/Sales",
+    "auth": "api-key"
+  },
+  {
+    "id": "constant-contact",
+    "title": "Constant Contact",
+    "category": "Communication",
+    "auth": "mcp"
+  },
+  {
+    "id": "intercom",
+    "title": "Intercom",
+    "category": "Support/Sales",
+    "auth": "api-key"
+  },
+  {
+    "id": "outlook",
+    "title": "Outlook",
+    "category": "Communication",
+    "auth": "oauth-app"
+  },
+  {
+    "id": "calendly",
+    "title": "Calendly",
+    "category": "Productivity",
+    "auth": "api-key"
+  },
+  {
+    "id": "cal-com",
+    "title": "Cal.com",
+    "category": "Productivity",
+    "auth": "api-key"
+  },
+  {
+    "id": "kit",
+    "title": "Kit",
+    "category": "Communication",
+    "auth": "api-key"
+  },
+  {
+    "id": "google-analytics",
+    "title": "Google Analytics",
+    "category": "Data",
+    "auth": "oauth-app"
+  },
+  {
+    "id": "beehiiv",
+    "title": "Beehiiv",
+    "category": "Communication",
+    "auth": "api-key"
+  },
+  {
+    "id": "freshdesk",
+    "title": "Freshdesk",
+    "category": "Support/Sales",
+    "auth": "api-key"
+  },
+  {
+    "id": "quickbooks",
+    "title": "QuickBooks",
+    "category": "Finance",
+    "auth": "oauth-app"
+  },
+  {
+    "id": "docusign",
+    "title": "DocuSign",
+    "category": "Support/Sales",
+    "auth": "oauth-app"
+  },
+  {
+    "id": "customer-io",
+    "title": "Customer.io",
+    "category": "Communication",
+    "auth": "api-key"
+  },
+  {
+    "id": "squarespace",
+    "title": "Squarespace",
+    "category": "Support/Sales",
+    "auth": "api-key"
+  },
+  {
+    "id": "godaddy",
+    "title": "GoDaddy",
+    "category": "Support/Sales",
+    "auth": "api-key"
+  },
+  {
+    "id": "hostgator",
+    "title": "HostGator",
+    "category": "Support/Sales",
+    "auth": "api-key"
+  },
+  {
+    "id": "linkedin",
+    "title": "LinkedIn",
+    "category": "Communication",
+    "auth": "api-key"
+  },
+  {
+    "id": "x",
+    "title": "X",
+    "category": "Communication",
+    "auth": "api-key"
+  },
+  {
+    "id": "wordpress",
+    "title": "WordPress",
+    "category": "Support/Sales",
+    "auth": "api-key"
+  },
+  {
+    "id": "xero",
+    "title": "Xero",
+    "category": "Finance",
+    "auth": "oauth-app"
+  },
+  {
+    "id": "help-scout",
+    "title": "Help Scout",
+    "category": "Support/Sales",
+    "auth": "api-key"
+  },
+  {
+    "id": "gorgias",
+    "title": "Gorgias",
+    "category": "Support/Sales",
+    "auth": "api-key"
+  },
+  {
+    "id": "front",
+    "title": "Front",
+    "category": "Support/Sales",
+    "auth": "api-key"
+  },
+  {
+    "id": "miro",
+    "title": "Miro",
+    "category": "Productivity",
+    "auth": "api-key"
+  },
+  {
+    "id": "box",
+    "title": "Box",
+    "category": "Productivity",
+    "auth": "api-key"
+  },
+  {
+    "id": "coda",
+    "title": "Coda",
+    "category": "Knowledge",
+    "auth": "api-key"
+  },
+  {
+    "id": "todoist",
+    "title": "Todoist",
+    "category": "Project Operations",
+    "auth": "api-key"
+  },
+  {
+    "id": "segment",
+    "title": "Segment",
+    "category": "Data",
+    "auth": "api-key"
+  },
+  {
+    "id": "microsoft-ads",
+    "title": "Microsoft Ads",
+    "category": "Marketing",
+    "auth": "oauth-app"
+  },
+  {
+    "id": "linkedin-ads",
+    "title": "LinkedIn Ads",
+    "category": "Marketing",
+    "auth": "oauth-app"
+  },
+  {
+    "id": "smart-ai-team",
+    "title": "Smart AI Team",
+    "category": "Automation Platform",
+    "auth": "api-key"
+  }
+]

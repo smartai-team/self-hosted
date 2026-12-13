@@ -1,0 +1,38 @@
+services:
+  workspace:
+    build: .
+    init: true
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:${SAT_PORT:-3780}:3780"
+    volumes:
+      - workspace:/data
+      - ./workspace:/agent-workspace:ro
+    environment:
+      SAT_AGENT_WORKSPACE: /agent-workspace
+      SAT_OWNER_TOKEN: ${SAT_OWNER_TOKEN:?Set a workspace owner token}
+      OPENAI_API_KEY: ${OPENAI_API_KEY:-}
+      SAT_LIGHTWEIGHT_MODEL: ${SAT_LIGHTWEIGHT_MODEL:-}
+      ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}
+      MOONSHOT_API_KEY: ${MOONSHOT_API_KEY:-}
+      XAI_API_KEY: ${XAI_API_KEY:-}
+      ZAI_API_KEY: ${ZAI_API_KEY:-}
+      GEMINI_API_KEY: ${GEMINI_API_KEY:-}
+      SAT_PUBLIC_ORIGIN: ${SAT_PUBLIC_ORIGIN:-}
+      SAT_OAUTH_FILE: ${SAT_OAUTH_FILE:-}
+      SAT_OAUTH_KEY: ${SAT_OAUTH_KEY:-}
+      SAT_MODULE_LIBRARY: ${SAT_MODULE_LIBRARY:-}
+      SAT_SMS_RELAY_TOKEN: ${SAT_SMS_RELAY_TOKEN:-}
+      SAT_SMS_OWNER_NUMBER: ${SAT_SMS_OWNER_NUMBER:-}
+      SAT_CONNECTORS_FILE: ${SAT_CONNECTORS_FILE:-}
+    mem_limit: 1024m
+    cpus: 1.5
+    pids_limit: 96
+    security_opt:
+      - no-new-privileges:true
+    cap_drop: [ALL]
+    read_only: true
+    tmpfs:
+      - /tmp:size=32m,noexec,nosuid,nodev
+volumes:
+  workspace:

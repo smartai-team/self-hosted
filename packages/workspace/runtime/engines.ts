@@ -1,3 +1,4 @@
+import { availableModels, resolveDirect, directRound } from "./direct.js";
 import { createHash, randomUUID } from "node:crypto";
 import { agentOwnedOpenClawSessionKey } from "../openclaw/openClawSessionOwnership.js";
 
@@ -10,6 +11,7 @@ export const runtimeLabels = {
 export type RuntimeId = keyof typeof runtimeLabels;
 export type Message = { role: "user" | "assistant"; content: string };
 export interface Turn {
+  modelId?: string;
   factoryResult?: boolean;
   reviewedWindowJpeg?: string;
   toolkit?: {
@@ -43,11 +45,13 @@ export function createRuntimeRouter(
   };
 
   function configured(id: RuntimeId) {
+    if(id==="lightweight")return !!availableModels(env).initial;
     return Boolean(connections[id].base && connections[id].key);
   }
 
   async function run(id: RuntimeId, turn: Turn) {
     if (!configured(id)) throw new Error("RUNTIME_NOT_CONFIGURED");
+    const target=id==="lightweight"?resolveDirect(env,turn.modelId):null;
     const { base, key } = connections[id];
     const headers: Record<string, string> = {
       "content-type": "application/json",
@@ -87,7 +91,7 @@ export function createRuntimeRouter(
         .digest("hex");
     } else {
       // Workspace history and tool results are carried locally between requests.
-      model = env.SAT_LIGHTWEIGHT_MODEL || "gpt-4.1-mini";
+      model = target!.model;
     }
     const toolkit = turn.toolkit;
     // Hermes v1.0.2 executes its own server tools. Its Responses route does
@@ -205,11 +209,7 @@ export function createRuntimeRouter(
               : item,
           );
       }
-      const response = await send(new URL("/v1/responses", base), {
-        method: "POST",
-        headers,
-        redirect: "error",
-        body: JSON.stringify({
+      const requestBody = {
           model,
           input: wireInput,
           stream: false,
@@ -249,11 +249,17 @@ export function createRuntimeRouter(
               }
             : {}),
           ...(id === "lightweight" ? { store: false } : {}),
-        }),
-        signal,
-      });
-      if (!response.ok) throw new Error("RUNTIME_HTTP_" + response.status);
-      const result = await response.json();
+      };
+      let result:any;
+      if(target && target.provider!=="openai"){
+        result=await directRound(target,send,requestBody,signal);
+      } else {
+        const response=await send(new URL("/v1/responses",base),{
+          method:"POST",headers,redirect:"error",body:JSON.stringify(requestBody),signal
+        });
+        if (!response.ok) throw new Error("RUNTIME_HTTP_" + response.status);
+        result=await response.json();
+      }
       if (result.status && result.status !== "completed")
         throw new Error("RUNTIME_RESULT_UNCONFIRMED");
       const messages = Array.isArray(result.output) ? result.output : [];

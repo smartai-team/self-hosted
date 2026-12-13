@@ -14,7 +14,7 @@ export function openWorkspace(dir) {
     CREATE TABLE IF NOT EXISTS settings (
       singleton INTEGER PRIMARY KEY CHECK (singleton=1), runtime TEXT, revision INTEGER NOT NULL
     );
-    INSERT OR IGNORE INTO settings VALUES (1,NULL,0);
+    INSERT OR IGNORE INTO settings(singleton,runtime,revision) VALUES (1,NULL,0);
     CREATE TABLE IF NOT EXISTS runs (
       id TEXT PRIMARY KEY, feature TEXT NOT NULL, prompt TEXT NOT NULL, runtime TEXT NOT NULL,
       revision INTEGER NOT NULL, status TEXT NOT NULL, result TEXT, image BLOB, error TEXT
@@ -34,21 +34,25 @@ export function openWorkspace(dir) {
   db.exec(
     "UPDATE runs SET status='attention',error='INTERRUPTED_OUTCOME_UNKNOWN' WHERE status='running'",
   );
+  for(const table of ["runs","settings"]){
+    if(!db.prepare("PRAGMA table_info("+table+")").all().some(c=>c.name==="modelId"))
+      db.exec("ALTER TABLE "+table+" ADD COLUMN modelId TEXT");
+  }
   const settings = () =>
-    db.prepare("SELECT runtime,revision FROM settings WHERE singleton=1").get();
-  function select(runtime, revision) {
+    db.prepare("SELECT runtime,revision,modelId FROM settings WHERE singleton=1").get();
+  function select(runtime, revision, modelId=null) {
     return (
       db
         .prepare(
-          "UPDATE settings SET runtime=?,revision=revision+1 WHERE singleton=1 AND revision=?",
+          "UPDATE settings SET runtime=?,modelId=?,revision=revision+1 WHERE singleton=1 AND revision=?",
         )
-        .run(runtime, revision).changes === 1
+        .run(runtime, modelId, revision).changes === 1
     );
   }
   function get(id) {
     const row = db
       .prepare(
-        "SELECT runs.id,feature,prompt,runtime,revision,status,result,error,replacement,operation FROM runs LEFT JOIN restarts ON restarts.original=runs.id WHERE runs.id=?",
+        "SELECT runs.id,feature,prompt,runtime,revision,modelId,status,result,error,replacement,operation FROM runs LEFT JOIN restarts ON restarts.original=runs.id WHERE runs.id=?",
       )
       .get(id);
     return row && { ...row, operation: row.operation ? JSON.parse(row.operation) : null };
@@ -64,8 +68,8 @@ export function openWorkspace(dir) {
     // A single SQL statement snapshots the selection and creates the run.
     const added = db
       .prepare(
-        `INSERT INTO runs(id,feature,prompt,runtime,revision,status,operation)
-      SELECT ?,?,?,runtime,revision,'running',? FROM settings WHERE runtime IS NOT NULL
+        `INSERT INTO runs(id,feature,prompt,runtime,revision,status,operation,modelId)
+      SELECT ?,?,?,runtime,revision,'running',?,modelId FROM settings WHERE runtime IS NOT NULL
       ON CONFLICT(id) DO NOTHING`,
       )
       .run(id, feature, prompt, operation ? JSON.stringify(operation) : null).changes;
@@ -89,8 +93,8 @@ export function openWorkspace(dir) {
     db.exec("BEGIN IMMEDIATE");
     try {
       db.prepare(
-        "INSERT INTO runs(id,feature,prompt,runtime,revision,status,operation) VALUES (?,?,?,?,?,'running',?)",
-      ).run(id, feature, prompt, parent.runtime, parent.revision, operation ? JSON.stringify(operation) : null);
+        "INSERT INTO runs(id,feature,prompt,runtime,revision,status,operation,modelId) VALUES (?,?,?,?,?,'running',?,?)",
+      ).run(id, feature, prompt, parent.runtime, parent.revision, operation ? JSON.stringify(operation) : null,parent.modelId);
       db.prepare("INSERT INTO child_runs VALUES (?,?,?)").run(
         parentId,
         feature,
@@ -109,8 +113,8 @@ export function openWorkspace(dir) {
       const source = get(parent);
       if (source?.feature !== "delegation" || source.status !== "running" || source.operation?.agent !== role)
         throw Error("PARENT_RUN_INACTIVE");
-      db.prepare("INSERT INTO runs(id,feature,prompt,runtime,revision,status,operation) VALUES(?,'agent',?,?,?,'running',?)")
-        .run(id, brief, source.runtime, source.revision, JSON.stringify({ parent, role }));
+      db.prepare("INSERT INTO runs(id,feature,prompt,runtime,revision,status,operation,modelId) VALUES(?,'agent',?,?,?,'running',?,?)")
+        .run(id, brief, source.runtime, source.revision, JSON.stringify({ parent, role }),source.modelId);
       db.prepare("INSERT INTO child_runs VALUES(?,?,?)").run(parent, "agent", id);
       db.exec("COMMIT");
       return get(id);
