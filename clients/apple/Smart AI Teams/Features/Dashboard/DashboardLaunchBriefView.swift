@@ -5,6 +5,9 @@ import Charts
 
 struct DashboardLaunchBriefView: View {
     @Environment(\.satTheme) private var theme
+    #if targetEnvironment(macCatalyst)
+    @State private var teamExpanded = true
+    #endif
     let model: DashboardViewModel
     var workspaceName: String?
     var landingPageURL: URL?
@@ -108,9 +111,15 @@ struct DashboardLaunchBriefView: View {
                 DailyTokenChart(series: series, range: model.dateRange)
             }
             #endif
+            #if targetEnvironment(macCatalyst)
+            DisclosureGroup("Your team · \(theaterAgents.count)", isExpanded: $teamExpanded) {
+                agentPresenceSection(palette: p)
+            }
+            #else
             DisclosureGroup("Your team · \(theaterAgents.count)") {
                 agentPresenceSection(palette: p)
             }
+            #endif
             if !model.tasks.isEmpty || setupInProgress {
                 DisclosureGroup(setupInProgress ? "Setup details" : "Recent tasks") {
                     tasksGrid(palette: p)
