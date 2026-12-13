@@ -20,7 +20,7 @@ The [quick example](#try-a-workflow) ends with the editor’s draft. The last th
 
 ## Run Lightweight on its own
 
-Use the [single-container setup](docs/direct.md) to choose an AI provider and run Python, JavaScript or virtual shell commands without starting either agent gateway. Includes project files, saved notes and a connector directory with customer-managed OAuth.
+Use the [single-container setup](docs/direct.md) to choose an AI provider and run Python, JavaScript or virtual shell commands without starting either agent gateway. Includes project files, [opt-in chat memory](docs/chat-memory.md) and a connector directory with customer-managed OAuth.
 
 ## Quick start
 

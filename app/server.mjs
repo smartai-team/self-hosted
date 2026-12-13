@@ -1,3 +1,4 @@
+import {chatMemory} from "./chat-memory.mjs";
 import {oauthClients} from "./oauth.mjs";
 import {project} from "./project.mjs";
 import { availableModels } from "../dist/runtime/direct.js";
@@ -30,6 +31,7 @@ const staticFiles = new Map([
   ["/computer", ["computer.html", "text/html"]],
   ["/computer.js", ["computer.js", "text/javascript"]],
   ["/settings", ["workspace.html", "text/html"]],
+  ["/memory.js", ["memory.js", "text/javascript"]],
   ["/workspace.js", ["workspace.js", "text/javascript"]],
   ["/workspace.css", ["workspace.css", "text/css",true]],
 ]);
@@ -48,6 +50,7 @@ export function startWorkspace(env = process.env) {
   const operations = workspaceOperations(workspace.db);
   const oauth=oauthClients(workspace.db,env);
   const files=project(workspace.db);
+  const memory=chatMemory(workspace.db);
   const reviews = chatActions(workspace.db);
   const router = createRuntimeRouter(env);
   const computers = computerSessions({ ...router, selectedModel:()=>{
@@ -63,7 +66,8 @@ export function startWorkspace(env = process.env) {
       label,
       configured: router.configured(id),
     }));
-  function launch(run, allowActions = false, projectAccess=false) {
+  function launch(run, allowActions = false, projectAccess=false,consent) {
+    const recall=memory.prepare(run,consent);
     const startChild =
       allowActions && run.feature === "chat"
         ? (feature, brief, operation = null) => {
@@ -102,14 +106,17 @@ export function startWorkspace(env = process.env) {
       controller.signal,
       startChild,
       computers,
-      {project:projectAccess,packages:env.SAT_MODULE_LIBRARY},
+      {recall,project:projectAccess,packages:env.SAT_MODULE_LIBRARY},
     )
       .then(({ text, image }) => {
-        workspace.db
+        const saved=workspace.db
           .prepare(
             "UPDATE runs SET status='complete',result=?,image=? WHERE id=? AND status='running'",
           )
           .run(text, image || null, run.id);
+        if(saved.changes && recall){
+          try{recall.learn()}catch{console.warn(JSON.stringify({event:"memory_save_failed",run:run.id}))}
+        }
       })
       .catch((err) => {
         const code =
@@ -198,6 +205,10 @@ export function startWorkspace(env = process.env) {
         res.writeHead(200, { "Content-Type": type + "; charset=utf-8" });
         return res.end(data);
       }
+      if(req.method==="GET"&&path==="/api/chat/memory"){
+        const {runtime,modelId}=workspace.settings();
+        return reply(200,runtime==="lightweight"&&modelId?memory.read(modelId):null);
+      }
       if(req.method==="GET"&&path==="/api/project")return reply(200,files.list());
       if(req.method==="GET"&&path==="/api/project/file"){
         try{return reply(200,files.get(new URL(req.url,"http://localhost").searchParams.get("path"))??null)}
@@ -278,7 +289,7 @@ export function startWorkspace(env = process.env) {
           "/api/oauth/begin","/api/oauth/disconnect",
           "/api/project/save","/api/project/delete",
           "/api/runtime",
-          "/api/chat/review",
+          "/api/chat/review","/api/chat/memory",
           "/api/sms/inbound",
           "/api/operations/save",
           "/api/operations/delete",
@@ -339,6 +350,15 @@ export function startWorkspace(env = process.env) {
         if (!run) return reply(409, { error: "SELECT_RUNTIME_FIRST" });
         if (added) launch(run);
         return reply(added ? 202 : 200, { id, status: run.status });
+      }
+      if(path==="/api/chat/memory"){
+        const {runtime,modelId}=workspace.settings();
+        if(runtime!=="lightweight"||!modelId)return reply(409,{error:"MODEL_CHANGED"});
+        try{return reply(200,memory.change(modelId,body))}
+        catch(e){
+          if(["MEMORY_CHANGED","MEMORY_FULL"].includes(e.message))return reply(409,{error:e.message});
+          return reply(400,{error:"CHECK_NOTE_LENGTH_AND_REMOVE_SENSITIVE_DETAILS"});
+        }
       }
       if (path === "/api/chat/review" && req.method === "POST") {
         if (!uuid.test(body.id) || typeof body.approve !== "boolean")
@@ -492,11 +512,16 @@ export function startWorkspace(env = process.env) {
           .get()
       )
         return reply(409, { error: "CHAT_IN_PROGRESS" });
+      if(body.feature==="chat" && body.memory && !workspace.get(body.id)){
+        const {modelId,runtime}=workspace.settings();
+        if(runtime!=="lightweight"||!modelId||body.memory.model!==modelId||
+           body.memory.revision!==memory.read(modelId).revision)return reply(409,{error:"MEMORY_CHANGED_REFRESH_FIRST"});
+      }
       const { added, run } = workspace.admit(body.id, body.feature, prompt);
       if (!run) return reply(409, { error: "SELECT_RUNTIME_FIRST" });
       if (run.prompt !== prompt || run.feature !== body.feature)
         return reply(409, { error: "REQUEST_ID_IN_USE" });
-      if (added) launch(run, body.allowActions === true, body.feature==="chat"&&body.allowProject===true);
+      if (added) launch(run, body.allowActions === true, body.feature==="chat"&&body.allowProject===true,body.memory);
       return reply(added ? 202 : 200, run);
     } catch {
       return reply(500, { error: "WORKSPACE_ERROR" });

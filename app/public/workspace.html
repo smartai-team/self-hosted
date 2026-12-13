@@ -67,6 +67,29 @@
           ><textarea id="prompt" rows="4" maxlength="6000" required></textarea
           ><div id="run-button"><button id="submit" type="submit">Run</button></div>
         </form>
+        <details id="memory-panel" hidden>
+          <summary id="memory-title">Chat memory</summary>
+          <fieldset id="memory-body">
+            <label>Use memory with <strong id="memory-model"></strong>
+              <select id="memory-mode">
+                <option value="off">Off</option>
+                <option value="manual">Manual · use saved notes</option>
+                <option value="auto">Automatic · learn my preferences</option>
+              </select>
+            </label>
+            <p>Manual and Automatic send up to 12 saved notes to this model in regular chats. Automatic also saves short statements like “I prefer short replies” or “My time zone is Eastern” after a successful chat. Keep sensitive details out.</p>
+            <ul id="memory-list"></ul>
+            <form id="memory-form">
+              <label for="memory-note">New memory</label>
+              <input id="memory-note" required minlength="2" maxlength="200" placeholder="Use British spelling for reports">
+              <button type="submit">Save memory</button>
+            </form>
+            <small>Chat normally includes up to 12 recent exchanges. Changing modes, editing or forgetting a note starts fresh context. Previous runs remain in your history.</small>
+            <button id="memory-reset">Reset chat context</button>
+            <button id="memory-clear">Forget all</button>
+          </fieldset>
+          <p id="memory-status" role="status"></p>
+        </details>
         <details id="project-browser"><summary>Project files and memory</summary>
           <p>Saved across sessions. Keep credentials out of these files. Use memory/ for shared notes.</p>
           <select id="file-select" aria-label="Saved file"></select>

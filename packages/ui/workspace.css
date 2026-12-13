@@ -108,3 +108,15 @@ main #runs.gallery button{align-self:start}
 .connection-list{max-height:40vh;overflow:auto;overscroll-behavior:contain}
 .connection-list>div{padding:12px 4px;border-bottom:1px solid var(--atelier-border);display:flex;gap:8px;align-items:center;flex-wrap:wrap}
 .connection-list>div>span{margin-right:auto}
+#memory-panel{margin-block:20px;line-height:1.55}
+#memory-panel summary{cursor:pointer;font-weight:600}
+#memory-body{min-width:0}
+#memory-body p{font-size:14px}
+#memory-body label{padding:0}
+#memory-body>small{margin-bottom:10px}
+#memory-list li{display:flex;align-items:center;gap:4px;padding-block:8px;flex-wrap:wrap}
+#memory-list li span{flex:1 0 min(100%,190px)}
+#memory-list li form{width:100%;margin:0}
+#memory-list button,#memory-body>button{background:var(--atelier-bg-alt)}
+#memory-body #memory-form{padding:14px 18px}
+#memory-form input{background:var(--atelier-surface)}

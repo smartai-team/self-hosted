@@ -1,4 +1,6 @@
+import { setupMemory } from "./memory.js";
 const $ = (id) => document.getElementById(id);
+const memory=setupMemory(api);
 let state;
 let monitoring;
 let displayRequest = 0;
@@ -150,6 +152,7 @@ async function load() {
     choices.onchange();
     return;
   }
+  if(state.runtime==="lightweight"&&state.modelId)await memory.refresh();
   updateActionControl();
   $("active").textContent = state.runtime==="lightweight" ? state.modelId||state.direct.initial : runtimeName(state.runtime);
   $("runs").replaceChildren();
@@ -292,6 +295,12 @@ async function show(id) {
   }
   for (const action of run.actions || []) showAction(box, run, action);
   await load();
+  if(run.feature==="chat" && state.runtime==="lightweight" && memory.learned(run.id) && displayRequest===version){
+    const link=document.createElement("button");
+    link.textContent="Saved to memory · Review";
+    link.onclick=()=>{$("memory-panel").open=true;$("memory-panel").scrollIntoView({block:"center"})};
+    box.append(link);
+  }
 }
 $("runtime-form").onsubmit = async (event) => {
   event.preventDefault();
@@ -323,6 +332,7 @@ $("runtime-form").onsubmit = async (event) => {
 function updateActionControl() {
   const eligible =
     $("feature").value === "chat";
+  $("memory-panel").hidden=!eligible||state?.runtime!=="lightweight"||!state?.modelId;
   $("action-permission").hidden = !eligible;
   $("project-permission").hidden=!eligible;
   if(!eligible)$("allow-project").checked=false;
@@ -358,7 +368,7 @@ $("run-form").onsubmit = async (event) => {
     feature !== draftRequest.feature ||
     prompt !== draftRequest.prompt
   )
-    draftRequest = { id: crypto.randomUUID(), feature, prompt, allowActions, allowProject };
+    draftRequest = { id: crypto.randomUUID(), feature, prompt, allowActions, allowProject, memory:feature==="chat"&&state.runtime==="lightweight"?memory.consent():undefined };
   try {
     const run = await api("/api/runs", draftRequest);
     draftRequest = null;

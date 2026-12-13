@@ -254,13 +254,15 @@ export async function execute(
       }
       const rows = workspace.db
         .prepare(
-          "SELECT prompt,result FROM runs WHERE feature='chat' AND status='complete' AND runtime=? AND modelId IS ? ORDER BY rowid DESC LIMIT 12",
+          "SELECT prompt,result FROM runs WHERE feature='chat' AND status='complete' AND runtime=? AND modelId IS ? AND rowid>? ORDER BY rowid DESC LIMIT 12",
         )
-        .all(run.runtime,run.modelId??null);
+        .all(run.runtime,run.modelId??null,grants.recall?.cutoff??0);
       const history = rows.reverse().flatMap((r) => [
         { role: "user", content: r.prompt },
         { role: "assistant", content: r.result },
       ]);
+      // Use user-level context. Saved preferences can never activate a write tool.
+      if(grants.recall?.context)history.unshift({role:"user",content:grants.recall.context});
       const answer = await turn({ ...request, history: sat.standaloneDraft ? [] : history });
       // Render the actual tool evidence with the summary, even when an
       // engine only repeats a reference or omits the step names.
