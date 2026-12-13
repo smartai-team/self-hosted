@@ -1,13 +1,12 @@
 import { z } from "zod";
 import { executeSandbox, projectPath, sandboxFields } from "./sandbox.mjs";
-import { workspaceFiles } from "./workspace-files.mjs";
+import { registerPackages } from "./packages.mjs";
 const revision = z.number().int().nonnegative();
 const file = z.strictObject({
   path: projectPath,
   text: z.string().max(64000),
   revision,
 });
-const moduleName = z.string().regex(/^[a-zA-Z][a-zA-Z0-9_]{0,59}$/);
 export function project(db) {
   db.exec(
     "CREATE TABLE IF NOT EXISTS project_files(path TEXT PRIMARY KEY,text TEXT NOT NULL,revision INTEGER NOT NULL);CREATE TABLE IF NOT EXISTS project_changes(id INTEGER PRIMARY KEY AUTOINCREMENT,path TEXT,run TEXT)",
@@ -78,40 +77,36 @@ export function registerProject(db, run, register, signal, packages) {
     file.shape,
     (a) => store.change(a, run.id),
   );
-  if (packages) {
-    register(
-      "sat_install_module",
-      "Copy one operator-approved Python module from the offline package library into the project. Use revision 0 for a new file.",
-      { name: moduleName, revision },
-      async ({ name, revision }) => {
-        const page = await workspaceFiles(packages).read(name + ".py");
-        if (page.nextOffset != null) throw Error("MODULE_TOO_LARGE");
-        signal.throwIfAborted();
-        if (
-          db.prepare("SELECT status FROM runs WHERE id=?").get(run.id)
-            ?.status !== "running"
-        )
-          throw Error("RUN_INTERRUPTED");
-        return store.change(
-          { path: name + ".py", text: page.text, revision },
-          run.id,
-        );
+  const fields = { ...sandboxFields, files: z.array(projectPath).max(32) };
+  async function execute({ language, code, files }, modules = []) {
+    const result = await executeSandbox(
+      {
+        language,
+        code,
+        files: [
+          ...files.map((path) => ({ path, text: read(path).text })),
+          ...modules,
+        ],
       },
+      signal,
     );
+    return { ...result, language };
   }
+  if (packages)
+    registerPackages({
+      db,
+      run,
+      signal,
+      register,
+      store,
+      root: packages,
+      fields,
+      execute,
+    });
   register(
     "sat_run_code",
     "Run isolated Python 3, QuickJS (console.log), or a virtual shell. Specify saved project paths in files. Python sees /project and shell starts there. No network or host access. Temporary writes expire. Inspect exitCode, stdout and stderr before claiming success.",
-    { ...sandboxFields, files: z.array(projectPath).max(32) },
-    async (a) => {
-      const result = await executeSandbox(
-        {
-          ...a,
-          files: a.files.map((path) => ({ path, text: read(path).text })),
-        },
-        signal,
-      );
-      return { ...result, language: a.language };
-    },
+    fields,
+    (args) => execute(args),
   );
 }

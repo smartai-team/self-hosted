@@ -106,6 +106,9 @@ if (language === "shell") {
     new Response(binary, { headers: { "Content-Type": "application/wasm" } }),
     context,
   ));
+  // The bundled QuickJS WASM reports syntax, import and runtime failures on
+  // stderr while returning zero. Treat any diagnostic as a failed JS check.
+  if (!python && stderr && exitCode === 0) exitCode = 1;
 }
 process.stdout.write(
   JSON.stringify({

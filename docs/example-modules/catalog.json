@@ -1,0 +1,53 @@
+{
+  "packages": [
+    {
+      "language": "javascript",
+      "name": "series",
+      "version": "1.0.0",
+      "dependencies": [],
+      "files": [
+        {
+          "path": "series/index.js",
+          "sha256": "e658c8a28cd5fdc3d0912e4846e4b843be78a57cb5dfbe118358daf85092e986"
+        },
+        {
+          "path": "series/summary.js",
+          "sha256": "a530a9c46eade0567f59777c128555819eec02f14b7b826e5c219d0daf223d03"
+        }
+      ]
+    },
+    {
+      "language": "python",
+      "name": "average",
+      "version": "1.0.0",
+      "dependencies": [],
+      "files": [
+        {
+          "path": "average.py",
+          "sha256": "0bb06820d5dbd4aeeba094a435744772a2a76f51d796a6f26684eb2599f80a73"
+        }
+      ]
+    },
+    {
+      "language": "python",
+      "name": "series",
+      "version": "1.0.0",
+      "dependencies": [
+        {
+          "name": "average",
+          "version": "1.0.0"
+        }
+      ],
+      "files": [
+        {
+          "path": "series/__init__.py",
+          "sha256": "7f7ce1dd14a13541c558f70f63f0ef4d3213f8e3b89fff7c4629cb9973be9ca0"
+        },
+        {
+          "path": "series/summary.py",
+          "sha256": "a28bed3a69acafa1a9f78aa7645ba678ff1aebc34abfb564534f375faab321cf"
+        }
+      ]
+    }
+  ]
+}

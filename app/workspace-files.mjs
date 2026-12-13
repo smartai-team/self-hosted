@@ -102,14 +102,25 @@ export function workspaceFiles(root) {
       nextOffset: offset + 100 < visible.length ? offset + 100 : null,
     };
   }
-  async function text(path) {
+  async function text(path, requireUtf8 = false) {
     if (!allowed(path)) throw Error("UNSUPPORTED_FILE_TYPE");
     return withEntry(root, path, false, async (h) => {
       const stat = await h.stat();
       if (!stat.isFile() || stat.nlink !== 1)
         throw Error("INVALID_WORKSPACE_FILE");
       if (stat.size > 1024 * 1024) throw Error("FILE_TOO_LARGE");
-      const content = await h.readFile("utf8");
+      const bytes = await h.readFile();
+      // Package hashes must cover the exact bytes, including any UTF-8 BOM.
+      let content;
+      try {
+        content = requireUtf8
+          ? new TextDecoder("utf-8", { fatal: true, ignoreBOM: true }).decode(
+              bytes,
+            )
+          : bytes.toString("utf8");
+      } catch {
+        throw Error("EXPECTED_UTF_EIGHT");
+      }
       if (content.includes("\0")) throw Error("EXPECTED_TEXT");
       return content;
     });
@@ -159,5 +170,5 @@ export function workspaceFiles(root) {
     }
     return texts.join("\n\n");
   }
-  return { list, read, search, guidance };
+  return { list, read, search, guidance, readUtf8: (path) => text(path, true) };
 }
