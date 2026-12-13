@@ -102,7 +102,7 @@ export function DashboardHome({entries,dailyTokens,activeDelegations}:{activeDel
       </>}
     <DailyTokens series={dailyTokens}/>
     {!!agents.length && <details open><summary>Your team · {agents.length}</summary>{agents.map(t=><a className="sat-row" key={t.id} href="/agents">{t.name}</a>)}</details>}
-    {!!tasks.length && <details><summary>Recent tasks</summary>{tasks.slice(0,10).map(t=><a className="sat-row" href={ticket(t)} key={t.id}><span className="flex items-center gap-3"><TaskActivityIcon status={t.status}/>{t.name}</span></a>)}</details>}
+    {!!tasks.length && <details><summary>Recent tasks</summary>{tasks.slice(0,10).map(t=><a className="sat-row" href={ticket(t)} key={t.id}><span className="flex items-center gap-3"><TaskActivityIcon status={t.status}/><span>{t.name}<small className="block">{t.status==="done"?"Completed":groups.find(g=>g.statuses.includes(t.status))?.label??t.status}</small></span></span></a>)}</details>}
     {!!artifacts.length && <details><summary>Artifacts · {artifacts.length}</summary>{artifacts.slice(0,5).map(t=><a className="sat-row" href="/artifacts" key={t.id}>{t.name}</a>)}</details>}
   </div>
 }

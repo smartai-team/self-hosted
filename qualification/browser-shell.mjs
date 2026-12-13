@@ -52,6 +52,7 @@ try{
  const recent=page.locator("details").filter({hasText:"Recent tasks"});
  await recent.locator("summary").click();
  await recent.locator("a svg").first().waitFor();
+ await recent.getByText("In progress",{exact:true}).waitFor();
  await page.getByRole("button",{name:"Show In progress tasks"}).click();
  await page.getByRole("dialog").getByText("Edited brief").click();
  await page.waitForURL(origin+"/tasks");
