@@ -162,6 +162,37 @@ struct DashboardLaunchBriefView: View {
         }
         VStack(alignment: .leading, spacing: 20) {
             if !urgent.isEmpty { attention(urgent, now: now, palette: p) }
+            #if targetEnvironment(macCatalyst)
+            if urgent.isEmpty {
+                let active = tasks.filter { $0.status == "in_progress" }
+                let current = active.max { ($0.assigneeIds?.count ?? 0) < ($1.assigneeIds?.count ?? 0) }
+                let members = theaterAgents.filter { current?.assigneeIds?.contains($0.id) == true }
+                VStack(alignment: .leading, spacing: 14) {
+                    Text("Happening now").font(.headline)
+                    if let current {
+                        Button { onOpenTask(current.id) } label: {
+                            HStack(spacing: 14) {
+                                HStack(spacing: -8) {
+                                    ForEach(Array(members.prefix(3))) { member in
+                                        Text(String(member.role.prefix(1)).uppercased()).bold()
+                                            .frame(width: 44, height: 44).background(p.success.opacity(0.3), in: Circle())
+                                    }
+                                }
+                                VStack(alignment: .leading, spacing: 4) {
+                                    Text(members.isEmpty ? "In progress" : members.map(\.role).joined(separator: " + ")).font(.subheadline)
+                                    Text(current.title).font(.title2.bold())
+                                }
+                                Spacer()
+                                Image(systemName: "arrow.right")
+                            }
+                        }.buttonStyle(.plain)
+                    } else {
+                        Label("No tasks in progress", systemImage: "checkmark.circle")
+                    }
+                }.padding(20).frame(maxWidth: .infinity, alignment: .leading)
+                    .background(p.success.opacity(0.12), in: RoundedRectangle(cornerRadius: 16))
+            }
+            #endif
             HStack {
                 Text(tasks.count.formatted()).font(.largeTitle.bold()).monospacedDigit()
                 Text("Open tasks").font(.headline)

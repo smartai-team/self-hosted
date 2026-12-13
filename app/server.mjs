@@ -238,7 +238,11 @@ export function startWorkspace(env = process.env) {
         catch { return reply(503, { error: "CONNECTOR_CONFIG_UNAVAILABLE" }); }
       }
       if (req.method === "GET" && path === "/api/operations")
-        return reply(200, { dailyTokens: workspace.db.prepare("SELECT day,tokens FROM daily_tokens WHERE day >= date('now','-6 days') ORDER BY day").all(), entries: operations.list(), schedules: workspace.db.prepare("SELECT * FROM timers ORDER BY next").all() });
+        return reply(200, { activeDelegations: workspace.db.prepare(`
+          SELECT parent.id, json_extract(parent.operation,'$.name') AS name, json_extract(child.operation,'$.role') AS role
+          FROM runs child JOIN runs parent ON parent.id=json_extract(child.operation,'$.parent')
+          WHERE child.feature='agent' AND child.status='running' AND parent.status='running' AND parent.feature='delegation'
+          ORDER BY child.rowid DESC LIMIT 1`).all(), dailyTokens: workspace.db.prepare("SELECT day,tokens FROM daily_tokens WHERE day >= date('now','-6 days') ORDER BY day").all(), entries: operations.list(), schedules: workspace.db.prepare("SELECT * FROM timers ORDER BY next").all() });
       if (req.method === "GET" && path === "/api/computer/config") {
         const port = Number(env.SAT_VIEW_PORT);
         return reply(200, {

@@ -88,16 +88,31 @@ function Appearance(){
    </select>
  </label></section>
 }
-type Data={runs:{id:string,prompt:string,status:string,feature:string}[],entries:Entry[],dailyTokens:{day:string,tokens:number}[],schedules:unknown[],runtime:string}
+type Data={runs:{id:string,prompt:string,status:string,feature:string}[],entries:Entry[],activeDelegations:{id:string;name:string;role:string}[],dailyTokens:{day:string,tokens:number}[],schedules:unknown[],runtime:string}
 function Dashboard(){
  const [data,set]=useState<Data>()
  const [failed,fail]=useState(false)
  useEffect(()=>{Promise.all(["workspace","operations"].map(async key=>{
  const r=await fetch("/api/"+key);if(!r.ok)throw Error();return r.json()
  })).then(([workspace,operations])=>set({...workspace,...operations})).catch(()=>fail(true))},[])
+ useEffect(()=>{
+   if(!data?.activeDelegations.length)return
+   const controller = new AbortController()
+   const timer = setTimeout(async()=>{
+     try {
+       const r=await fetch("/api/operations",{signal:controller.signal})
+       if(!r.ok)throw Error()
+       const next=await r.json()
+       set(old=>old && {...old,...next})
+     }catch{
+       if(!controller.signal.aborted)set(old=>old && {...old,activeDelegations:[]})
+     }
+   },15000)
+   return ()=>{clearTimeout(timer);controller.abort()}
+ },[data])
  if(failed)return <p role="alert">Unable to load the workspace. Reload to try again.</p>
  if(!data||!data.runtime)return null
- return <><h1>Dashboard</h1><DashboardHome entries={data.entries} dailyTokens={data.dailyTokens}/>
+ return <><h1>Dashboard</h1><DashboardHome entries={data.entries} dailyTokens={data.dailyTokens} activeDelegations={data.activeDelegations}/>
  <details className="mt-6"><summary className="cursor-pointer font-semibold">Automations and recent runs</summary>
  <a className="sat-row" href="/automations">{data.schedules.length} active schedules</a>
  {data.runs.slice(0,8).map(r=><a key={r.id} className="sat-row" href={"/?run="+encodeURIComponent(r.id)}>{r.prompt}<small>{r.feature} · {r.status}</small></a>)}</details></>

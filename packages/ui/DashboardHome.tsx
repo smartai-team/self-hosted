@@ -32,7 +32,7 @@ function Tickets({group,items,close}:{group:typeof groups[number];items:Entry[];
   </dialog>
 }
 
-export function DashboardHome({entries,dailyTokens}:{entries:Entry[];dailyTokens:{day:string,tokens:number}[]}) {
+export function DashboardHome({entries,dailyTokens,activeDelegations}:{activeDelegations:{id:string;name:string;role:string}[];entries:Entry[];dailyTokens:{day:string,tokens:number}[]}) {
   const [now,setNow]=useState(Date.now)
   const [selected,select]=useState<string>()
   const [active,choose]=useState<string>()
@@ -47,9 +47,24 @@ export function DashboardHome({entries,dailyTokens}:{entries:Entry[];dailyTokens
   const attention=open.filter(t=>["blocked","needs_approval"].includes(t.status)||due(t)<now).sort((a,b)=>due(a)-due(b))
   const index=Math.max(0,attention.findIndex(t=>t.id===active))
   const task=attention[index]
+  const running=open.filter(t=>t.status==="doing")
+  const live=activeDelegations[0]
+  const roles=live?.role ? ["Main", live.role] : []
   const columns=groups.map(g=>({...g,items:open.filter(t=>g.statuses.includes(t.status))})).filter(g=>g.items.length)
   const current=columns.find(g=>g.label===selected)
   return <div className="sat-home">
+    {!task && (!!tasks.length || live) && <section className="sat-decision" style={{background:"linear-gradient(115deg,color-mix(in srgb,var(--atelier-success) 14%,var(--atelier-surface)),var(--atelier-surface-muted))"}}>
+      <strong>Happening now</strong>
+      <div className="flex items-center gap-3 mt-3">
+        <div aria-hidden className="flex">{(roles.length?roles:[running.length?"▶":"✓"]).slice(0,3).map((name,i)=>
+          <span key={i} className="grid place-items-center w-10 h-10 rounded-full" style={{marginLeft:i?-8:0,backgroundColor:"var(--atelier-"+["primary","success","warning"][i]+")",color:"white"}}>{name[0].toUpperCase()}</span>)}</div>
+        <div className="min-w-0 break-words">
+          {live ? <><div>{roles.join(" → ")}</div><h3><a href={"/?run="+encodeURIComponent(live.id)}>{live.name||"Delegation in progress"}</a></h3></>
+            : running.length ? <><div>{running.length} in progress</div><h3><a href={ticket(running[0])}>{running[0].name}</a></h3></>
+            : <span>No tasks in progress</span>}
+        </div>
+      </div>
+    </section>}
     {task && <section className="sat-decision">
       <div className="flex items-center justify-between gap-2"><strong>Needs your attention</strong>
         {attention.length>1 && <div className="flex items-center gap-2 text-sm">
@@ -65,7 +80,7 @@ export function DashboardHome({entries,dailyTokens}:{entries:Entry[];dailyTokens
         <a className="sat-open" href={ticket(task)}>Open task →</a>
       </div>
     </section>}
-    {!tasks.length ? <section className="sat-decision"><h3>Give your team a first task</h3><a className="sat-open" href="/tasks?new=1">Create a task</a></section> :
+    {!tasks.length && !live ? <section className="sat-decision"><h3>Give your team a first task</h3><a className="sat-open" href="/tasks?new=1">Create a task</a></section> :
       <>
         <section aria-label="Current workload">
           <div className="flex items-center gap-3"><b>{open.length}</b> Open tasks <a className="ml-auto text-sm" href="/tasks">View tasks</a></div>
