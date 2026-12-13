@@ -7,7 +7,9 @@
   <a href="https://smartaiteam.com/">Smart AI Teams Cloud ↗</a>
 </p>
 
-This is a self-hosted workspace for **Smart AI Teams**. **Smart AI Teams** is a harness for AI harnesses. AI agents have their own roles and access levels, share files, hand off tasks, and run recurring workflows in a place where they can thrive.
+This is a self-hosted workspace for **Smart AI Teams**.
+
+**Smart AI Teams** is an always on-agent harness for AI harnesses. AI agents have their own roles and access levels, share files, hand off tasks, manage projects, and run recurring workflows in a place where they are not dependent on one platform. Use models interchangeably, generate image and video, run multi-agent factories all in one place.
 
 Choose **Smart AI Team Lightweight**, **OpenClaw**, or **Hermes Agent**. Switch runtimes in Settings and keep your tasks, drafts, and run history.
 
