@@ -7,9 +7,9 @@
   <a href="https://smartaiteam.com/">Smart AI Teams Cloud ↗</a>
 </p>
 
-**Smart AI Teams** is a self-hosted workspace where AI agents share files, hand off tasks, and run recurring workflows. Turn a brief into a landing page, generate artwork, or put a draft through an editorial review.
+This is a self-hosted workspace for **Smart AI Teams**. **Smart AI Teams** is a harness for AI harnesses. AI agents have their own roles and access levels, share files, hand off tasks, and run recurring workflows in a place where they can thrive.
 
-Choose **OpenClaw**, **Hermes Agent**, or **Smart AI Team Lightweight**. Switch runtimes in Settings and keep your tasks, drafts, and run history.
+Choose **Smart AI Team Lightweight**, **OpenClaw**, or **Hermes Agent**. Switch runtimes in Settings and keep your tasks, drafts, and run history.
 
 ![The planner, writer, and editor draft an email. A CRM agent loads the draft, an evaluator runs checks, and a delivery agent waits if human approval is required or delivers the email otherwise.](docs/images/workflow.png)
 
