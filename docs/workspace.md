@@ -24,7 +24,7 @@ Open **http://127.0.0.1:3780** and sign in as **owner** using the generated `SAT
 
 ## Choose a runtime
 
-First launch asks you to choose **OpenClaw**, **Hermes Agent**, or **Smart AI Team Lightweight**. OpenClaw and Hermes have their own bundled gateway containers. Lightweight is a SAT harness that uses direct provider APIs to read workspace context, call tools and continue the turn with their results. All three can use the same provider key.
+New workspaces start with **Smart AI Team Lightweight**. Set `SAT_LIGHTWEIGHT_MODEL` to choose a configured model. Otherwise OpenAI defaults to GPT-4.1 mini. With just one other configured provider, the first supported model from that provider is selected. If the requested model is unavailable, no key is configured or several non-OpenAI providers are available without a preference, choose a runtime in Settings. Existing settings survive upgrades, including a pending first choice. You can also select **OpenClaw** or **Hermes Agent**. OpenClaw and Hermes have their own bundled gateway containers. Lightweight is a SAT harness that uses direct provider APIs to read workspace context, call tools and continue the turn with their results. All three can use the same provider key.
 
 Change the workspace choice under **Settings**. New chats, Builds, and Factory runs use the saved choice. Active runs finish on their original runtime unless you select **Restart on…** for a particular run and confirm. Restart sends the original brief to the newly saved runtime. A Factory repeats from its first step. An outstanding provider request may still finish and bill your account. Both attempts appear in history. Recent runs preserve replies, HTML previews, images, and Factory results in the workspace volume.
 

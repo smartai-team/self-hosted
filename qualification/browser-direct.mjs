@@ -74,7 +74,7 @@ try {
     httpCredentials: { username: "owner", password, origin },
   });
   page.setDefaultTimeout(9000);
-  await page.goto(origin);
+  await page.goto(origin + "/settings");
   await page.check('input[value="lightweight"]');
   await page.selectOption("#direct-model", "anthropic/claude-sonnet-5-5");
   await page.click("#save");

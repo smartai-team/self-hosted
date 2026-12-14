@@ -44,6 +44,20 @@ const staticFiles = new Map([
 const uuid =
   /^[a-f0-9]{8}-[a-f0-9]{4}-4[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$/i;
 
+// Never silently send a first prompt to a different provider than requested.
+export function initialModel(env) {
+  const { initial, models } = availableModels(env);
+  if (!initial) return null;
+  const requested = env.SAT_LIGHTWEIGHT_MODEL;
+  if (requested) {
+    const id = requested.includes("/") ? requested : "openai/" + requested;
+    return initial === id ? id : null;
+  }
+  if (initial === "openai/gpt-4.1-mini") return initial;
+  const providers = new Set(models.filter(m => m.configured).map(m => m.id.split("/")[0]));
+  return providers.size === 1 ? initial : null;
+}
+
 export function startWorkspace(env = process.env) {
   if (!env.SAT_OWNER_TOKEN || env.SAT_OWNER_TOKEN.length < 32)
     throw Error(
@@ -52,7 +66,7 @@ export function startWorkspace(env = process.env) {
   const auth = hash(
     "Basic " + Buffer.from("owner:" + env.SAT_OWNER_TOKEN).toString("base64"),
   );
-  const workspace = openWorkspace(env.SAT_DATA_DIR || "./workspace-data");
+  const workspace = openWorkspace(env.SAT_DATA_DIR || "./workspace-data", initialModel(env));
   const operations = workspaceOperations(workspace.db);
   const oauth=oauthClients(workspace.db,env);
   const records = buildRecords(workspace);

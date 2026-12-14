@@ -40,7 +40,7 @@ sh deploy/init-env.sh
 docker compose up --build -d
 ```
 
-**3. Sign in at [127.0.0.1:3780](http://127.0.0.1:3780).** Use `owner` as the username and the generated `SAT_OWNER_TOKEN` as the password. Choose a runtime and save it.
+**3. Sign in at [127.0.0.1:3780](http://127.0.0.1:3780).** Use `owner` as the username and the generated `SAT_OWNER_TOKEN` as the password. New installations start with Lightweight and GPT-4.1 mini when the OpenAI key is configured. To switch to OpenClaw or Hermes, open **Settings** and save your choice.
 
 Running on a remote server? Open an SSH tunnel from your computer with `ssh -L 3780:127.0.0.1:3780 user@server` and use the same local link. [Remote access and backups →](docs/workspace.md#install)
 

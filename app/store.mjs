@@ -2,7 +2,7 @@ import { DatabaseSync } from "node:sqlite";
 import { mkdirSync } from "node:fs";
 import { join } from "node:path";
 
-export function openWorkspace(dir) {
+export function openWorkspace(dir, initialModel = null) {
   mkdirSync(dir, { recursive: true, mode: 0o700 });
   // One writer owns recovery. A second server cannot mark its active runs interrupted.
   const lease = new DatabaseSync(join(dir, "owner.lock.sqlite"));
@@ -14,7 +14,6 @@ export function openWorkspace(dir) {
     CREATE TABLE IF NOT EXISTS settings (
       singleton INTEGER PRIMARY KEY CHECK (singleton=1), runtime TEXT, revision INTEGER NOT NULL
     );
-    INSERT OR IGNORE INTO settings(singleton,runtime,revision) VALUES (1,NULL,0);
     CREATE TABLE IF NOT EXISTS runs (
       id TEXT PRIMARY KEY, feature TEXT NOT NULL, prompt TEXT NOT NULL, runtime TEXT NOT NULL,
       revision INTEGER NOT NULL, status TEXT NOT NULL, result TEXT, image BLOB, error TEXT
@@ -38,6 +37,10 @@ export function openWorkspace(dir) {
     if(!db.prepare("PRAGMA table_info("+table+")").all().some(c=>c.name==="modelId"))
       db.exec("ALTER TABLE "+table+" ADD COLUMN modelId TEXT");
   }
+  // Seed once, after any legacy schema upgrade. A restart must never change
+  // the saved provider, or start an existing unconfigured workspace's jobs.
+  db.prepare(`INSERT OR IGNORE INTO settings(singleton,runtime,revision,modelId)
+    VALUES (1,?,0,?)`).run(initialModel ? "lightweight" : null, initialModel);
   const settings = () =>
     db.prepare("SELECT runtime,revision,modelId FROM settings WHERE singleton=1").get();
   db.exec(`CREATE INDEX IF NOT EXISTS build_versions ON runs(

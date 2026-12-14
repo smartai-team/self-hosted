@@ -42,3 +42,9 @@ export function taskColumnAccentClassName(displayKey: string): string {
       return "bg-slate-400";
   }
 }
+
+export function taskDisplayColumn(status?: string | null) {
+  const key = status === "queued" ? "inbox" : status === "doing" ? "in_progress" : status;
+  return DISPLAY_COLUMNS.find(column => column.statuses.some(value => value === key))
+    ?? { displayKey: "other", label: key === "cancelled" ? "Cancelled" : "Other" };
+}

@@ -67,8 +67,8 @@ try {
     httpCredentials: { username: "owner", password },
   });
   await page.goto(base);
-  await page.locator('input[value="lightweight"]').check();
-  await page.getByRole("button", { name: "Save runtime" }).click();
+  await page.locator("#prompt").waitFor();
+  assert.equal(await page.locator("#setup").isVisible(), false);
   await page.getByRole("link", { name: "Work & automations" }).click();
   await page.locator("#name").fill("Review draft");
   await page.locator("#body").fill("Check the facts");
