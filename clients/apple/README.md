@@ -19,3 +19,7 @@ By default the client keeps the owner token in memory. Remembering a workspace s
 ## Attribution
 
 Swift packages, the embedded browser engine, and the three bundled fonts remain subject to their respective licenses. The font notices are in [Licenses](Licenses). The [repository license](../../LICENSE.md) applies to Smart AI Teams source. No right to impersonate an official release or use its signing identity is granted.
+
+## Voice on sandboxed Macs
+
+WebRTC voice sends and receives UDP packets. Both sandboxed Mac profiles enable incoming and outgoing network connections. The incoming permission applies to the entire process, so review any new listener before shipping. The voice client does not add a listening service. [Apple documents the network permissions for UDP](https://developer.apple.com/documentation/bundleresources/entitlements/com.apple.security.network.server). The direct build profiles and iOS entitlements are unchanged.
