@@ -52,9 +52,8 @@ try {
     return route.abort();
   });
   await page.goto(origin + "/build");
-  await page.check('input[value="lightweight"]');
-  await page.selectOption("#direct-model","anthropic/claude-sonnet-5-5");
-  await page.click("#save");
+  await page.locator("#prompt").waitFor();
+  assert.equal(await page.locator("#setup").isVisible(), false);
   await page.fill("#prompt", "A new page");
   await page.click("#submit");
   const frame = page.frameLocator("iframe");

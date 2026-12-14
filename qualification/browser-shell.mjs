@@ -25,9 +25,8 @@ try{
  const click=name=>page.getByRole("button",{name,exact:true}).click();
  await page.goto(origin);
  assert.deepEqual(await page.evaluate(async()=> (await fetch("/api/connector-names")).json()),{names:["crm"]});
- await page.locator('input[value="lightweight"]').check();
- await click("Save runtime");
  await page.locator("#prompt").waitFor();
+ assert.equal(await page.locator("#setup").isVisible(), false);
  await click("Collapse sidebar");await click("Expand sidebar");await click("Switch theme");
  await page.goto(origin+"/tasks");
  await click("New task");

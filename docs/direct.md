@@ -8,7 +8,7 @@ Run `sh deploy/init-env.sh` once in a fresh checkout. Protect the generated .env
 docker compose -f compose.lightweight.yaml up --build -d
 ```
 
-Visit http://127.0.0.1:3780, use the **owner** login and your SAT_OWNER_TOKEN, choose Lightweight, select a model and save. Only the workspace container is required. Use the same Compose file for stop and restart. The regular compose.yaml starts all three harnesses and requires the OpenAI key for the bundled gateways.
+Visit http://127.0.0.1:3780, use the **owner** login and your SAT_OWNER_TOKEN, and open Chat. New installations start with Lightweight when a model is configured. Use Settings to change the model. Only the workspace container is required. Use the same Compose file for stop and restart. The regular compose.yaml starts all three harnesses and requires the OpenAI key for the bundled gateways.
 
 | Chat provider | Operator setting | Interface |
 | --- | --- | --- |

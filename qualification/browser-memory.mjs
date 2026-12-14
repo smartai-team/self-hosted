@@ -90,8 +90,8 @@ try {
   page.on("pageerror", (e) => errors.push(e.message));
   page.setDefaultTimeout(9000);
   await page.goto(origin);
-  await page.check('input[value="lightweight"]');
-  await page.click("#save");
+  await page.locator("#prompt").waitFor();
+  assert.equal(await page.locator("#setup").isVisible(), false);
   await page.click("#memory-title");
   await page.selectOption("#memory-mode", "auto");
   await page.getByText("Updated.", { exact: false }).waitFor();

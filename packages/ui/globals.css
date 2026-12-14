@@ -1459,19 +1459,16 @@ html.mc-shell-lock #root {
   pointer-events: none;
 }
 
-.imagine-composer-stage.is-filled .imagine-composer-stage__start,
-.imagine-composer-stage.is-filled.is-empty .imagine-composer-stage__start {
-  /* Same rest band for empty and filled so first paint / first job do not yank the prompt.
-     vh fallback stays in place while container queries still report 0 on the first frame. */
-  height: max(5rem, calc(28vh - 6.5rem));
-  flex-shrink: 0;
+/* Reserve space above the prompt for the modes, headline and half the input. */
+.imagine-composer-stage.is-filled .imagine-composer-stage__start {
+  height: max(1rem, calc(50vh - 21rem));
+  height: max(1rem, calc(50cqh - 18rem));
 }
 
-@supports (height: 50cqh) {
-  .imagine-composer-stage.is-filled .imagine-composer-stage__start,
-  .imagine-composer-stage.is-filled.is-empty .imagine-composer-stage__start {
-    height: max(5rem, calc(28vh - 6.5rem), calc(28cqh - 6.5rem));
-  }
+.imagine-composer-stage .imagine-mode-caption,
+.imagine-composer-stage .imagine-mode-caption > * {
+  color: #fff !important;
+  text-shadow: 0 1px 3px #0009;
 }
 
 .imagine-composer-stage__composer {
@@ -8211,4 +8208,34 @@ html.mc-shell-lock #root {
     transform: none;
     opacity: 1;
   }
+}
+
+.task-calendar .calendar-date {
+  background: color-mix(in srgb, var(--atelier-text) 5%, transparent);
+}
+.task-calendar .calendar-date[data-outside] {
+  background: transparent;
+  color: var(--atelier-text-muted);
+}
+.calendar-date:hover, .calendar-date:focus-within {
+  box-shadow: inset 0 0 0 100vmax color-mix(in srgb, var(--atelier-primary) 10%, transparent);
+}
+.calendar-number[aria-current="date"] {
+  background: var(--atelier-text);
+  color: var(--atelier-surface);
+}
+@media (hover: hover) {
+  .calendar-date:not(:hover):not(:focus-within) .calendar-add { opacity: 0; }
+}
+.calendar-event-amber { --event-color: #f59e0b; }
+.calendar-event-emerald { --event-color: #10b981; }
+.calendar-event-violet { --event-color: #8b5cf6; }
+.task-calendar .calendar-event {
+  color: var(--atelier-text);
+  background: color-mix(in srgb, var(--event-color) 17%, var(--atelier-surface));
+  box-shadow: inset 3px 0 var(--event-color);
+  padding-inline-start: .55rem;
+}
+.task-calendar .calendar-event:hover {
+  background: color-mix(in srgb, var(--event-color) 28%, var(--atelier-surface));
 }
