@@ -122,3 +122,15 @@ test("streamed limits pause further requests until reconnect, temporary outages 
   await (await s.start()).finish();
   assert.equal((await run()).status,"completed");
 });
+test("a run queued behind reconnect pauses the session whose credit it uses",async t=>{
+  const s=fixture(t);
+  await (await s.start()).finish();
+  const reconnect=await s.start();
+  s.streamError="subscription_sharing_usage_limit_exceeded";
+  const run=()=>s.plan.run({model:"eligible",input:"hi"},AbortSignal.timeout(5000));
+  await Promise.all([reconnect.finish(),assert.rejects(run(),/USAGE_LIMIT/)]);
+  s.plan=s.create();
+  s.streamError=null;
+  await assert.rejects(run(),/USAGE_LIMIT/);
+  assert.equal(s.calls,1);
+});

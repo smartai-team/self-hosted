@@ -150,19 +150,8 @@ export function chatGPT(db, secret, send=fetch) {
     });
   }
   async function run(request,signal) {
-    if (account.paused) throw Error("CHATGPT_USAGE_LIMIT");
-    const session=account.nonce;
-    try {
-      return await perform(request,signal);
-    } catch(error) {
-      if(error.message==="CHATGPT_USAGE_LIMIT")await exclusive(()=>{
-        if(account.tokens && account.nonce===session) save({...account,paused:true});
-      });
-      throw error;
-    }
-  }
-  async function perform(request,signal) {
-    const token=await exclusive(async()=>{
+    const {token,session}=await exclusive(async()=>{
+      if (account.paused) throw Error("CHATGPT_USAGE_LIMIT");
       check(account.tokens && account.catalog.some(m=>m.id==="chatgpt/"+request.model));
       if(account.tokens.expires-Date.now()<60000) {
         const tokens=await exchange(send,{grant_type:"refresh_token",client_id:account.client,
@@ -175,8 +164,18 @@ export function chatGPT(db, secret, send=fetch) {
         } else tokens.id=account.tokens.id;
         save({...account,tokens});
       }
-      return account.tokens.access;
+      return {token:account.tokens.access,session:account.nonce};
     });
+    try {
+      return await perform(request,signal,token);
+    } catch(error) {
+      if(error.message==="CHATGPT_USAGE_LIMIT")await exclusive(()=>{
+        if(account.tokens && account.nonce===session) save({...account,paused:true});
+      });
+      throw error;
+    }
+  }
+  async function perform(request,signal,token) {
     signal.throwIfAborted();
     const body={...request,store:false,stream:true,
       input:typeof request.input==="string"?[{role:"user",content:request.input}]:request.input};
