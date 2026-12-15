@@ -20,7 +20,8 @@ spec = importlib.util.spec_from_file_location("setup", "deploy/setup.py")
 app = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(app)
 app.check_key = lambda k: 'key' if k.endswith('bad') else None
-app.launch = lambda project, endpoint: True
+attempts = iter([False, True])
+app.launch = lambda project, endpoint: next(attempts)
 with app.Setup(Path(sys.argv[1]), "unix:///test") as server:
     print(server.origin + '/#' + server.token, flush=True)
     server.serve_forever()
@@ -36,6 +37,7 @@ try {
   await page.goto(url);
   await page.locator("#submit:enabled").waitFor();
   assert.equal(new URL(page.url()).hash, "");
+  assert.equal(await page.locator("#retry").isVisible(), false);
   assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
   if (process.env.SAT_SETUP_SCREEN) await page.screenshot({path:process.env.SAT_SETUP_SCREEN, fullPage:true});
   await page.locator("#password").fill(password);
@@ -45,6 +47,7 @@ try {
   await assert.rejects(readFile(join(dir, ".env")), {code:"ENOENT"});
   await page.locator("#key").fill("sk-" + randomUUID());
   await page.locator("#submit").click();
+  await page.getByRole("button", {name:"Retry startup"}).click();
   const link = page.getByRole("link",{name:/Open Chat/});
   await link.waitFor();
   assert.equal(await link.getAttribute("href"), "http://127.0.0.1:3780/chat");

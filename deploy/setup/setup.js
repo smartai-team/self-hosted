@@ -37,13 +37,14 @@ async function status() {
       el("retry").hidden = false;
     } else if (state === "starting") {
       if (el("progress").hidden) {
-        screen("Starting your workspace", "Your key passed the model access check. Docker is preparing the workspace and runtimes.");
+        screen("Starting your workspace", "Docker is preparing the workspace and runtimes.");
         el("progress").hidden = false;
         el("status").textContent = "The first download can take several minutes. Keep Terminal open.";
       }
       setTimeout(status, 2500);
     } else {
-      el("retry").hidden = form.hidden = false;
+      el("retry").hidden = true;
+      form.hidden = false;
       el("submit").disabled = false;
     }
   } catch {
