@@ -72,3 +72,53 @@ test("failed remote revocation clears the local plan and reports uncertainty",as
   assert.equal(await s.plan.disconnect(),false);
   assert.deepEqual(s.create().models(),[]);
 });
+for(const [scenario,change,accepted] of [
+  ["wrong signature",{invalid:true},false],
+  ["wrong subject",{sub:"other"},false],
+  ["wrong nonce",{badNonce:true},false],
+  ["omitted nonce",{omitNonce:true},true],
+  ["omitted ID token",{omitID:true},true],
+])test("rotated plan identity: "+scenario,async t=>{
+  const s=fixture(t);
+  await (await s.start()).finish();
+  const snapshot=()=>s.db.prepare("SELECT sealed FROM plan_connection").get().sealed;
+  const before=snapshot();
+  Object.assign(s,change);
+  const run=s.plan.run({model:"eligible",input:"hi"},AbortSignal.timeout(5000));
+  if (accepted) {
+    assert.equal((await run).status,"completed");
+    assert.equal(s.calls,1);
+  } else {
+    await assert.rejects(run,/CHATGPT_RECONNECT_REQUIRED/);
+    assert.deepEqual(snapshot(),before);
+    assert.equal(s.calls,0);
+  }
+});
+test("an expired code retries the issued client with fresh PKCE, never a connected session",async t=>{
+  const s=fixture(t);
+  s.expired=true;
+  const first=await s.start(), challenge=s.params.get("code_challenge");
+  await assert.rejects(first.finish(),/GRANT_EXPIRED/);
+  s.plan=s.create();
+  assert.deepEqual(s.plan.models(),[]);
+  s.expired=false;
+  const second=await s.start();
+  assert.equal(s.params.get("client_id"),"issued");
+  assert.notEqual(s.params.get("code_challenge"),challenge);
+  assert.equal(await second.finish(),true);
+});
+test("streamed limits pause further requests until reconnect, temporary outages do not",async t=>{
+  const s=fixture(t);
+  await (await s.start()).finish();
+  const run=()=>s.plan.run({model:"eligible",input:"hi"},AbortSignal.timeout(5000));
+  s.streamError="subscription_sharing_usage_unavailable";
+  await assert.rejects(run(),/USAGE_UNAVAILABLE/);
+  s.streamError="subscription_sharing_usage_limit_exceeded";
+  await assert.rejects(run(),/USAGE_LIMIT/);
+  s.plan=s.create();
+  s.streamError=null;
+  await assert.rejects(run(),/USAGE_LIMIT/);
+  assert.equal(s.calls,2);
+  await (await s.start()).finish();
+  assert.equal((await run()).status,"completed");
+});

@@ -15,13 +15,14 @@ export function fakeProvider(state) {
           state.refresh++;
           assert.equal(o.body.get("refresh_token"),"temporary-refresh");
         }
+        if(state.expired)return Response.json({error:"invalid_grant"},{status:400});
         const data=encode({kid:"key",alg:"RS256"})+"."+encode({
           iss:"https://auth.openai.com",aud:"issued",sub:state.sub,exp:Date.now()/1000+300,
-          nonce:state.badNonce?"bad":state.params.get("nonce")});
+          nonce:(!fresh && state.omitNonce)?undefined:state.badNonce?"bad":state.params.get("nonce")});
         const signature=sign("RSA-SHA256",Buffer.from(data),privateKey).toString("base64url");
         return Response.json({
           access_token:"temporary-access",refresh_token:fresh?"temporary-refresh":"rotated",
-          id_token:data+"."+(state.invalid?"bad":signature),token_type:"Bearer",expires_in:fresh?10:3600,
+          id_token:(!fresh && state.omitID)?undefined:data+"."+(state.invalid?"bad":signature),token_type:"Bearer",expires_in:fresh?10:3600,
           scope:state.denied?"openid":state.params.get("scope"),
         });
       }
@@ -37,6 +38,9 @@ export function fakeProvider(state) {
         assert.equal(req.stream,true);
         assert.ok(Array.isArray(req.input));
         assert.equal(req.model,"eligible");
+        if(state.streamError)return new Response("data: "+JSON.stringify({
+          type:"response.failed",response:{error:{code:state.streamError}}
+        })+"\n\n");
         if(state.limit)return new Response(null,{status:429});
         const event={type:"response.completed",response:{status:"completed",output:[
           {type:"message",role:"assistant",content:[{type:"output_text",text:"saved"}]}

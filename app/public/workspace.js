@@ -300,7 +300,11 @@ async function show(id) {
     await load();
     return;
   }
-  $("status").textContent = run.error==="CHATGPT_USAGE_LIMIT" ? "Usage limit reached. Choose Manage usage to review your ChatGPT limits." :
+  $("status").textContent = run.error==="CHATGPT_USAGE_LIMIT" ? "Usage paused. Check Manage usage, then reconnect ChatGPT in Settings to resume." :
+    run.error==="CHATGPT_USAGE_UNAVAILABLE" ? "ChatGPT usage could not be checked. Try later." :
+    run.error==="CHATGPT_ACCOUNT_INELIGIBLE" ? "ChatGPT plan use is unavailable for this account or workspace." :
+    run.error==="CHATGPT_UNSUPPORTED_REQUEST" ? "This request uses a capability unavailable on your ChatGPT plan." :
+    run.error==="CHATGPT_GRANT_EXPIRED" ? "Reconnect ChatGPT in Settings." :
     run.error==="CHATGPT_RECONNECT_REQUIRED" ? "Reconnect ChatGPT in Settings and check plan access." : run.error || "Complete";
   if (run.status === "complete" && ["imagine", "build"].includes(run.feature)) {
     if (run.feature === "imagine") {

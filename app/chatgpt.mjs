@@ -11,14 +11,26 @@ function check(ok) {
   if (!ok) throw Error("CHATGPT_RECONNECT_REQUIRED");
 }
 
+function failure(code,status) {
+  if (code==="invalid_grant") throw Error("CHATGPT_GRANT_EXPIRED");
+  if (code==="subscription_sharing_usage_unavailable" || status===503) throw Error("CHATGPT_USAGE_UNAVAILABLE");
+  if (code==="subscription_sharing_user_not_eligible") throw Error("CHATGPT_ACCOUNT_INELIGIBLE");
+  if (code==="subscription_sharing_unsupported_capability") throw Error("CHATGPT_UNSUPPORTED_REQUEST");
+  if (code==="subscription_sharing_usage_limit_exceeded" || status===429) throw Error("CHATGPT_USAGE_LIMIT");
+  throw Error(status===401||status===403?"CHATGPT_RECONNECT_REQUIRED":"RUNTIME_RESULT_UNCONFIRMED");
+}
+
 async function checked(send, url, init={}) {
   const response = await send(url, {signal:AbortSignal.timeout(15000), ...init, redirect:"error"});
-  if (response.status === 429) throw Error("CHATGPT_USAGE_LIMIT");
-  check(response.ok);
+  if (!response.ok) {
+    const data=await response.json().catch(()=>null);
+    failure(data?.error?.code??data?.error,response.status);
+  }
   return response;
 }
 
-async function identity(send, token, client, nonce) {
+async function identity(send, token, client, nonce, refresh=false) {
+  check(typeof token==="string");
   const [header,payload,signature,...rest] = token.split(".");
   const decode = s => JSON.parse(Buffer.from(s,"base64url").toString());
   const {alg,kid} = decode(header);
@@ -29,7 +41,7 @@ async function identity(send, token, client, nonce) {
     createPublicKey({key:jwk,format:"jwk"}),Buffer.from(signature,"base64url")));
   const c = decode(payload);
   check(c.iss===issuer && c.aud===client && typeof c.exp==="number" && c.exp>Date.now()/1000 &&
-    c.nonce===nonce && typeof c.sub==="string" && c.sub);
+    (c.nonce===nonce || (refresh && c.nonce===undefined)) && typeof c.sub==="string" && c.sub);
   return c.sub;
 }
 
@@ -43,7 +55,7 @@ async function exchange(send, fields, previous) {
   check(data.access_token && data.refresh_token && data.token_type?.toLowerCase()==="bearer" &&
     Number.isFinite(data.expires_in) && data.expires_in>0);
   return {access:data.access_token, refresh:data.refresh_token, scope:granted.join(" "),
-    id:data.id_token ?? previous?.id, expires:Date.now()+data.expires_in*1000};
+    id:data.id_token, expires:Date.now()+data.expires_in*1000};
 }
 
 // Serialize rotating refresh tokens and account changes. The workspace
@@ -80,8 +92,8 @@ export function chatGPT(db, secret, send=fetch) {
       const redirect="http://127.0.0.1:"+port+"/auth/callback";
       pending={state,verifier,nonce,browser,redirect,until:Date.now()+600000};
       const params = new URLSearchParams({
-        client_id:account.client||"dynamic_agent_client",
-        ...(!account.client?{agent_name_hint:"Smart AI Teams"}:{}),
+        client_id:account.client||account.issued||"dynamic_agent_client",
+        ...(!account.client&&!account.issued?{agent_name_hint:"Smart AI Teams"}:{}),
         ext_agent_host_id:account.host, response_type:"code", redirect_uri:redirect,
         scope:scopes,resource,state,nonce,code_challenge_method:"S256",
         code_challenge:createHash("sha256").update(verifier).digest("base64url")
@@ -96,12 +108,22 @@ export function chatGPT(db, secret, send=fetch) {
       check(p && p.until>Date.now() && params.get("state")===p.state &&
         cookies.split(/;\s*/).includes("sat_plan="+p.browser));
       pending=null;
-      const client=params.get("client_id")??account.client;
+      const expected=account.client||account.issued;
+      const client=params.get("client_id")??expected;
       const code=params.get("code");
       check(!params.has("error") && code && typeof client==="string" && /^[a-zA-Z0-9_-]{1,256}$/.test(client)
-        && client!=="dynamic_agent_client" && (!account.client||account.client===client));
-      const tokens=await exchange(send,{grant_type:"authorization_code",client_id:client,
-        code,code_verifier:p.verifier,redirect_uri:p.redirect});
+        && client!=="dynamic_agent_client" && (!expected||expected===client));
+      let tokens;
+      try {
+        tokens=await exchange(send,{grant_type:"authorization_code",client_id:client,
+          code,code_verifier:p.verifier,redirect_uri:p.redirect});
+      } catch(error) {
+        // A fresh code must use the same issued registration. Never persist
+        // a failed code, verifier or identity as a connected account.
+        if(error.message==="CHATGPT_GRANT_EXPIRED" && !expected)
+          save({host:account.host,issued:client});
+        throw error;
+      }
       const sub=await identity(send,tokens.id,client,p.nonce);
       check(!account.sub || account.sub===sub);
       const response=await checked(send,resource+"/models",{headers:{Authorization:"Bearer "+tokens.access}});
@@ -110,7 +132,7 @@ export function chatGPT(db, secret, send=fetch) {
         .map(m=>({id:"chatgpt/"+m.slug,label:m.display_name||m.slug,configured:true}));
       check(catalog.length);
       const first=!account.client;
-      save({host:account.host,client,sub,tokens,catalog});
+      save({host:account.host,client,sub,nonce:p.nonce,tokens,catalog});
       return first;
     });
   }
@@ -128,11 +150,29 @@ export function chatGPT(db, secret, send=fetch) {
     });
   }
   async function run(request,signal) {
+    if (account.paused) throw Error("CHATGPT_USAGE_LIMIT");
+    const session=account.nonce;
+    try {
+      return await perform(request,signal);
+    } catch(error) {
+      if(error.message==="CHATGPT_USAGE_LIMIT")await exclusive(()=>{
+        if(account.tokens && account.nonce===session) save({...account,paused:true});
+      });
+      throw error;
+    }
+  }
+  async function perform(request,signal) {
     const token=await exclusive(async()=>{
       check(account.tokens && account.catalog.some(m=>m.id==="chatgpt/"+request.model));
       if(account.tokens.expires-Date.now()<60000) {
         const tokens=await exchange(send,{grant_type:"refresh_token",client_id:account.client,
           refresh_token:account.tokens.refresh},account.tokens);
+        // Refresh grants can omit the ID token and nonce. A replacement
+        // identity must still match the original verified registration.
+        if (tokens.id !== undefined) {
+          const sub=await identity(send,tokens.id,account.client,account.nonce,true);
+          check(sub===account.sub);
+        } else tokens.id=account.tokens.id;
         save({...account,tokens});
       }
       return account.tokens.access;
@@ -160,7 +200,7 @@ export function chatGPT(db, secret, send=fetch) {
         const event=JSON.parse(line.slice(5));
         if(event.type==="response.completed" && event.response?.status==="completed")return event.response;
         if(["error","response.failed","response.incomplete"].includes(event.type))
-          throw Error("RUNTIME_RESULT_UNCONFIRMED");
+          failure(event.response?.error?.code??event.error?.code??event.code);
       }
     }
     throw Error("RUNTIME_RESULT_UNCONFIRMED");
