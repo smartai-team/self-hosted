@@ -3,12 +3,58 @@ const el = id => document.getElementById(id);
 const token = location.hash.slice(1);
 history.replaceState(null, "", "/");
 const password = el("password"), key = el("key"), form = el("install");
+const os = matchMedia("(prefers-color-scheme: dark)");
+const radios = [...document.querySelectorAll('[name="theme"]')];
+const preference = "sat.setup.appearance";
+let mode = "system";
+try {
+  const saved = localStorage.getItem(preference);
+  if (radios.some(radio => radio.value === saved)) mode = saved;
+} catch { /* Setup also works without browser storage. */ }
+function applyTheme() {
+  const color = mode === "system" ? (os.matches ? "dark" : "light") : mode;
+  document.documentElement.dataset.theme = color;
+  el("chat").hash = "sat-theme=" + mode;
+}
+for (const radio of radios) {
+  radio.checked = radio.value === mode;
+  radio.onchange = () => {
+    mode = radio.value;
+    try { localStorage.setItem(preference, mode); } catch { /* Keep this choice in memory. */ }
+    applyTheme();
+  };
+}
+os.addEventListener("change", applyTheme);
+applyTheme();
+
+const provider = el("provider"), model = el("model");
 const messages = {
-  key: "OpenAI didn’t recognize this API key. Check it and try again.",
-  access: "This key needs access to read the GPT-4.1 mini model. Check its permissions in OpenAI.",
-  limit: "OpenAI is limiting requests. Wait a minute and try again.",
-  network: "Couldn’t reach OpenAI. Check your internet connection and try again.",
+  key: "This key wasn’t recognized. Check the provider and paste the full API key.",
+  access: "This key can’t see the selected model. Check API permissions or choose another model.",
+  limit: "Your provider is limiting requests. Wait a minute and try again.",
+  network: "Couldn’t verify the connection. Check your internet connection and try again.",
 };
+function configureProviders(items) {
+  if (provider.options.length) return;
+  provider.replaceChildren(...items.map(item => new Option(item.name, item.id)));
+  provider.onchange = () => {
+    // Never reuse a key after switching the destination.
+    key.value = "";
+    el("error").textContent = "";
+    const item = items[provider.selectedIndex];
+    model.replaceChildren(...item.models.map(id => new Option(id.slice(item.id.length + 1), id)));
+    el("get-key").href = item.keys;
+    el("get-key").hidden = false;
+    el("runtime-note").textContent = item.id === "openai"
+      ? "Includes OpenClaw and Hermes. Switch runtimes in Settings."
+      : "Installs Lightweight only. No OpenAI key required.";
+    el("key-note").textContent = item.id === "openrouter"
+      ? "We check your OpenRouter key without sending a prompt. Model access and credit are checked on your first chat."
+      : "We check model access with " + item.name.split(" · ")[0] + " without sending a prompt. Chat requires API permission and credit.";
+    key.placeholder = "Paste your " + item.name.split(" · ")[0] + " key";
+  };
+  provider.onchange();
+}
 function screen(title, intro) {
   el("retry").hidden = form.hidden = el("progress").hidden = el("finish").hidden = true;
   el("title").textContent = title;
@@ -28,9 +74,9 @@ async function status() {
   try {
     const response = await post("/status");
     if (!response.ok) return expired();
-    const {state} = await response.json();
+    const {state, providers, model: chosen} = await response.json();
     if (state === "ready") {
-      screen("Your workspace is ready", "Lightweight is set up with GPT-4.1 mini.");
+      screen("Your workspace is ready", "Lightweight is set up with " + chosen + ".");
       el("finish").hidden = false;
     } else if (state === "failed") {
       screen("Docker needs attention", "Your settings are saved. Make sure Docker is running and has enough disk space. Retry with the same settings.");
@@ -44,6 +90,7 @@ async function status() {
       setTimeout(status, 2500);
     } else {
       el("retry").hidden = true;
+      configureProviders(providers);
       form.hidden = false;
       el("submit").disabled = false;
     }
@@ -73,16 +120,17 @@ form.onsubmit = async event => {
     error.textContent = "Use at least 12 characters with no spaces at either end.";
     return;
   }
-  if (!/^sk-[a-zA-Z0-9_-]{16,480}$/.test(key.value.trim())) {
+  if (!/^[a-zA-Z0-9_.-]{16,480}$/.test(key.value.trim())) {
     key.focus();
-    error.textContent = "Paste the full OpenAI API key, starting with sk-.";
+    error.textContent = "Paste the full API key for the selected provider.";
     return;
   }
   el("submit").disabled = true;
-  el("submit").textContent = "Checking model access…";
+  el("submit").textContent = "Checking connection…";
+  provider.disabled = model.disabled = true;
   password.readOnly = key.readOnly = true;
   try {
-    const response = await post("/install", {password:password.value, key:key.value.trim()});
+    const response = await post("/install", {password:password.value, key:key.value.trim(), model:model.value});
     if (response.status === 403) return expired();
     if (response.status === 409) return screen("Settings already exist", "Your existing settings were preserved. Open the workspace from your original installation.");
     if (response.ok) {
@@ -90,11 +138,12 @@ form.onsubmit = async event => {
       return status();
     }
     error.textContent = response.status === 422 ? messages[(await response.json()).error]
-      : response.status === 400 ? "Check the password and API key for unsupported characters."
+      : response.status === 400 ? "Check the selected provider, API key and password."
       : "Couldn’t save settings. Check write permissions for the installation folder.";
   } catch {
     return status();
   } finally {
+    provider.disabled = model.disabled = false;
     password.readOnly = key.readOnly = false;
     el("submit").disabled = false;
     el("submit").textContent = "Test connection and start";

@@ -2,7 +2,7 @@
 
 ## Start without either gateway
 
-Run `sh deploy/init-env.sh` once in a fresh checkout. Protect the generated .env. Add at least one provider key from the table, then run the following command.
+Use the [browser installer](../README.md#quick-start) with any provider other than OpenAI for a one-container installation. To run Lightweight alone with OpenAI, or to configure several keys manually, run `sh deploy/init-env.sh` once in a fresh checkout. Protect the generated .env. Add at least one provider key from the table, then run the following command.
 
 ```sh
 docker compose -f compose.lightweight.yaml up --build -d
@@ -18,8 +18,9 @@ Visit http://127.0.0.1:3780, use the **owner** login and your SAT_OWNER_TOKEN, a
 | xAI | XAI_API_KEY | Chat Completions |
 | Moonshot | MOONSHOT_API_KEY | Chat Completions |
 | Z.ai | ZAI_API_KEY | Chat Completions |
+| OpenRouter | OPENROUTER_API_KEY | Chat Completions via upstream providers |
 
-The picker includes a snapshot of the 21 public SAT chat models plus the legacy OpenAI default. A configured key enables selection. Verify model entitlement, region, tool calling and vision with your provider before relying on a specific model. No fallback sends failed requests to another provider. Image generation still needs OPENAI_API_KEY. An existing pre-picker workspace should save a model in Settings before using Lightweight.
+The [model list](../packages/workspace/runtime/chat-models.json) includes direct and OpenRouter models. OpenAI also supports its legacy default. For an OpenRouter model, keep both prefixes in the selection, for example `openrouter/google/gemini-2.5-flash`. A configured key enables selection. Verify model entitlement, region, tool calling and vision with your provider before relying on a specific model. No fallback sends failed requests to another provider. Image generation still needs OPENAI_API_KEY. An existing pre-picker workspace should save a model in Settings before using Lightweight.
 
 New runs and recurring jobs use the saved selection. Running tasks and their children keep the model captured at admission. Lightweight chat history is filtered by runtime and model. Workspace guidance, referenced files, tool outputs and any project content an agent reads go to the selected provider. Changing providers can therefore share workspace data with another company. Paired computer sessions retain their original planning model until paired again.
 

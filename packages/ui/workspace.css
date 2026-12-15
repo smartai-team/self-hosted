@@ -1,3 +1,5 @@
+:root[data-theme=dark]{color-scheme:dark}
+:root[data-theme=light]{color-scheme:light}
 :root{--side:18rem;--pad:clamp(20px,4vw,72px)}
 :root[data-compact=true]{--side:5rem}
 body{min-height:100dvh;margin:0;background:var(--atelier-bg);color:var(--atelier-text);font-family:var(--mc-font-body)}

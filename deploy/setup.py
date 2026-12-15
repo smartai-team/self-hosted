@@ -18,40 +18,35 @@ from http.server import BaseHTTPRequestHandler, HTTPServer
 import webbrowser
 
 ROOT = Path(__file__).resolve().parents[1]
-MODEL = 'gpt-4.1-mini'
+# Python isolated mode excludes the script directory from sys.path.
+import importlib.util
+_provider_spec = importlib.util.spec_from_file_location('setup_providers', ROOT / 'deploy/setup/providers.py')
+providers = importlib.util.module_from_spec(_provider_spec)
+_provider_spec.loader.exec_module(providers)
+check_key = providers.check_key
 HOST = '127.0.0.1'
 PORT = 3780
 EXPIRES = 15 * 60
-COMPOSE = ['compose', '--env-file', '.env', '-f', 'compose.yaml']
+FULL = 'compose.yaml'
+LIGHT = 'compose.lightweight.yaml'
 
 
-def check_key(key):
-    # Fixed HTTPS target. Do not follow redirects, expose response bodies or run inference.
-    client = http.client.HTTPSConnection('api.openai.com', timeout=12)
-    try:
-        client.request('GET', '/v1/models/' + MODEL, headers={'Authorization': 'Bearer ' + key})
-        response = client.getresponse()
-        if response.status != 200:
-            return {401: 'key', 403: 'access', 404: 'access', 429: 'limit'}.get(response.status, 'network')
-        body = json.loads(response.read(16384))
-        return None if isinstance(body, dict) and body.get('id') == MODEL else 'access'
-    except (OSError, http.client.HTTPException, ValueError):
-        return 'network'
-    finally:
-        client.close()
-
-
-def save_credentials(folder, password, key):
+def save_credentials(folder, password, key, model_id):
+    provider = model_id.split('/', 1)[0]
     salt = secrets.token_bytes(16)
     result = hashlib.scrypt(password.encode(), salt=salt, n=32768, r=8, p=3,
                             maxmem=64 * 1024 * 1024, dklen=32)
     settings = {
         'COMPOSE_PROJECT_NAME': 'sat-' + secrets.token_hex(10),
         'SAT_OWNER_TOKEN': f'sat-scrypt-v1.{salt.hex()}.{result.hex()}',
-        'OPENCLAW_GATEWAY_TOKEN': secrets.token_hex(32),
-        'HERMES_API_KEY': secrets.token_hex(32),
-        'OPENAI_API_KEY': key,
+        'SAT_LIGHTWEIGHT_MODEL': model_id,
+        providers.PROVIDERS[provider].setting: key,
     }
+    if provider == 'openai':
+        settings['OPENCLAW_GATEWAY_TOKEN'] = secrets.token_hex(32)
+        settings['HERMES_API_KEY'] = secrets.token_hex(32)
+    else:
+        settings['COMPOSE_FILE'] = LIGHT
     # Publish the complete private file without ever replacing a prior install or symlink.
     with tempfile.NamedTemporaryFile(mode='w', dir=folder, prefix='.env.') as f:
         for name, value in settings.items():
@@ -71,8 +66,9 @@ def docker(args, timeout=20):
                           timeout=timeout, check=True, text=True).stdout.strip()
 
 
-def launch(project, endpoint):
-    docker(['docker', '--host', endpoint] + COMPOSE + ['--project-name', project, 'up', '--build', '-d'], 1800)
+def launch(project, endpoint, compose=FULL):
+    docker(['docker', '--host', endpoint, 'compose', '--env-file', '.env', '-f', compose,
+            '--project-name', project, 'up', '--build', '-d'], 1800)
     for _ in range(60):
         conn = http.client.HTTPConnection(HOST, PORT, timeout=2)
         try:
@@ -95,6 +91,7 @@ class Setup(HTTPServer):
         self.folder = folder
         self.endpoint = endpoint
         self.project = None
+        self.model = None
         self.token = secrets.token_urlsafe(32)
         self.deadline = time.monotonic() + EXPIRES
         self.state = 'new'
@@ -117,7 +114,8 @@ class Setup(HTTPServer):
 
     def start_stack(self):
         try:
-            ok = launch(self.project, self.endpoint)
+            compose = FULL if self.model.startswith('openai/') else LIGHT
+            ok = launch(self.project, self.endpoint, compose)
         except Exception:
             ok = False
         self.deadline = time.monotonic() + (180 if ok else EXPIRES)
@@ -163,7 +161,7 @@ class Request(BaseHTTPRequestHandler):
                 self.headers.get('Content-Type') != 'application/json' or time.monotonic() >= s.deadline):
             return self.reply(403)
         if self.path == '/status':
-            return self.reply(200, json.dumps({'state': s.state}).encode())
+            return self.reply(200, json.dumps({'state': s.state, 'model': s.model, 'providers': providers.options() if s.state == 'new' else []}).encode())
         if self.path == '/retry' and s.state == 'failed':
             s.start(s.project)
             return self.reply(202, b'{}')
@@ -175,20 +173,21 @@ class Request(BaseHTTPRequestHandler):
             return self.reply(400)
         try:
             data = json.loads(self.rfile.read(int(self.headers['Content-Length'])))
-            password, key = data['password'], data['key']
+            password, key, model = data['password'], data['key'], data['model']
             if (not isinstance(password, str) or not 12 <= len(password) <= 128
                     or password.strip() != password or not password.isprintable()
-                    or not isinstance(key, str) or not re.fullmatch(r'sk-[a-zA-Z0-9_-]{16,480}', key)):
+                    or model not in providers.MODELS or not providers.valid_key(model.split('/', 1)[0], key)):
                 return self.reply(400)
         except (ValueError, KeyError, TypeError, RecursionError):
             return self.reply(400)
-        error = check_key(key)
+        error = check_key(key, model)
         if error:
             return self.reply(422, json.dumps({'error': error}).encode())
         if time.monotonic() >= s.deadline:
             return self.reply(403)
         try:
-            project = save_credentials(s.folder, password, key)
+            project = save_credentials(s.folder, password, key, model)
+            s.model = model
         except FileExistsError:
             return self.reply(409)
         except (ValueError, OSError, AttributeError):
@@ -205,6 +204,10 @@ def main():
             sys.exit('Resume needs the original private settings file.')
         with path.open() as stream:
             line = stream.readline(128).strip()
+            saved = next((v.strip().split('=', 1)[1] for v in stream if v.startswith('SAT_LIGHTWEIGHT_MODEL=')),
+                         'openai/gpt-4.1-mini')
+            if saved not in providers.MODELS:
+                sys.exit('Unrecognized setup model. Check your original installation settings.')
         if not re.fullmatch('COMPOSE_PROJECT_NAME=sat-[a-f0-9]{20}', line):
             sys.exit('Resume is only available for browser installations.')
         project = line.split('=', 1)[1]
@@ -229,6 +232,7 @@ def main():
             sys.exit('Port 3780 is already in use. Check your existing workspace before installing.')
     with Setup(ROOT, endpoint) as server:
         if project:
+            server.model = saved
             server.start(project)
         url = server.origin + '/#' + server.token
         print('Private setup link (expires in 15 minutes). Open on this computer and keep it private.\n' + url,

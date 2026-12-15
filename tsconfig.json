@@ -6,6 +6,7 @@
     "rootDir": "packages/workspace",
     "outDir": "dist",
     "declaration": true,
+    "resolveJsonModule": true,
     "noEmitOnError": true,
     "strict": true,
     "skipLibCheck": true

@@ -4,6 +4,7 @@ import { catalog } from "./catalog.js";
 import { availableModels } from "./direct.js";
 import { createRuntimeRouter } from "./engines.js";
 const providers: Record<string, string[]> = {
+  openrouter: ["OPENROUTER_API_KEY", "openrouter.ai"],
   google: ["GEMINI_API_KEY", "generativelanguage.googleapis.com"],
   anthropic: ["ANTHROPIC_API_KEY", "api.anthropic.com"],
   openai: ["OPENAI_API_KEY", "api.openai.com"],
@@ -16,7 +17,8 @@ for (const modelId of catalog)
   test(
     "direct tool round trip with simulated provider " + modelId,
     async () => {
-      const [family, name] = modelId.split("/");
+      const family = modelId.split("/", 1)[0];
+      const name = modelId.slice(family.length + 1);
       const [credential, host] = providers[family];
       let requests = 0,
         calls = 0;

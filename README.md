@@ -24,15 +24,17 @@ Use the [single-container setup](docs/direct.md) to choose an AI provider and ru
 
 ## Quick start
 
-For a fresh local install on macOS or Linux, start Docker first. You’ll need Git, Python 3.10+ with OpenSSL, Docker Engine 25+, Compose 2.20.2+ and an [OpenAI API key](https://platform.openai.com/api-keys). Use a private folder outside cloud sync.
+For a fresh local install on macOS or Linux, start Docker first. You’ll need Git, Python 3.10+ with OpenSSL, Docker Engine 25+, Compose 2.20.2+ and one [supported provider API key](docs/direct.md). Use a private folder outside cloud sync.
 
 ```sh
 git clone https://github.com/smartai-team/smartai-self-hosted.git && cd smartai-self-hosted && python3 -I deploy/setup.py
 ```
 
 1. **Create a password.** The installer opens a private page on your computer. If it doesn’t open automatically, use the temporary link in Terminal.
-2. **Paste your key and choose Test connection and start.** Setup checks access to GPT-4.1 mini with OpenAI without generating a response. Keep Terminal open while Docker downloads the runtimes.
-3. **Open Chat.** Sign in as `owner` with the password you created. Start on Lightweight and switch to OpenClaw or Hermes in Settings. OpenAI bills your account for usage. Image generation requires separate model access.
+2. **Choose a provider and model.** Use OpenAI, Anthropic (Claude), Google (Gemini), Moonshot (Kimi), xAI (Grok), Z.ai or OpenRouter. Paste that provider’s API key and choose **Test connection and start**. Setup checks metadata without sending a prompt. Keep Terminal open during installation.
+3. **Open Chat.** Sign in as `owner` with the password you created. Lightweight starts with your selected model. Your provider may charge for messages.
+
+You can start without OpenAI. Selecting OpenAI also installs OpenClaw and Hermes. The other choices install Lightweight alone. Image generation requires an OpenAI key with image access. Codex and Claude Code subscription sign-ins are unavailable in this installer.
 
 Return to [your workspace](http://127.0.0.1:3780/chat) whenever Docker is running. Keep your password in a password manager and protect the local `.env` file. The installer won’t replace an existing one.
 

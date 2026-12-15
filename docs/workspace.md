@@ -2,7 +2,7 @@
 
 [Back to Smart AI Teams](../README.md) · [Installation](#install) · [Work and automations](#work-and-automations) · [Development](#development-and-qualification) · [Agent Computer](#agent-computer)
 
-Run an owner-operated workspace for Chat, Build, Imagine, and Factories on your own server. You supply the server and an OpenAI API key with access to the text and image models. Model providers bill your account for usage.
+Run an owner-operated workspace for Chat, Build, Imagine, and Factories on your own server. You supply the server and a [provider API key](direct.md). Image generation and the bundled three-runtime installation require OpenAI. Model providers bill your account for usage.
 
 See [Lightweight without gateways](direct.md) for a single-container install, model picker, project sandbox and OAuth setup. The following instructions cover the three-harness deployment.
 
@@ -12,7 +12,9 @@ See [Lightweight without gateways](direct.md) for a single-container install, mo
 
 For a fresh local installation, use [Quick start](../README.md#quick-start). The setup page listens only on the loopback interface and requires the private link printed by the installer. Keep that link private. It expires after 15 minutes. If setup expires before saving, run `python3 -I deploy/setup.py` in the same folder.
 
-The connection check requests [model metadata](https://developers.openai.com/api/reference/resources/models/methods/retrieve) from OpenAI. A restricted key needs permission to read the model. The first chat also needs Responses access and available provider credit. Setup never generates a paid test reply.
+Select a provider before pasting its API key. Switching providers clears the key. Never paste subscription tokens. Setup reads model metadata from your provider or [key information](https://openrouter.ai/docs/api/api-reference/api-keys/get-current-key) from OpenRouter. It sends no prompt. You still need permission and credit for the first chat. OpenRouter routes requests to upstream providers and its key check does not verify access to a specific model.
+
+OpenAI starts all three runtimes. Each other provider starts only the Lightweight workspace. Both use your chosen model for Lightweight. The appearance switch defaults to **System** and follows your device. Choose **Light** or **Dark** to override it. **Open Chat** carries the choice into the workspace. Change it under **Settings → Appearance**.
 
 The local `.env` file holds the provider key, local service credentials, a unique Compose project name and a salted password verifier. Protect this file and your Docker account. For this setup, sign in as **owner** with the password you chose, including where clients ask for an owner token. The verifier itself cannot sign you in. There is no hosted password reset. Preserve the project name when moving or restoring the installation to reconnect its volumes.
 

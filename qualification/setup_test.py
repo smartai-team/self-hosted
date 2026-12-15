@@ -26,7 +26,7 @@ class SetupTests(unittest.TestCase):
         self.addCleanup(self.server.server_close)
         self.addCleanup(self.server.shutdown)
         self.headers = {'Content-Type': 'application/json', 'Origin': self.server.origin, 'X-Setup': self.server.token}
-        self.data = {'key': 'sk-' + 'x'*34, 'password': 'my mock password'}
+        self.data = {'model': 'openai/gpt-4.1-mini', 'key': 'sk-' + 'x'*34, 'password': 'my mock password'}
         self.check = self.mock('check_key', None)
         self.stack = self.mock('launch', True)
 
@@ -41,7 +41,7 @@ class SetupTests(unittest.TestCase):
         client.request('POST', path, json.dumps(self.data), self.headers | (headers or {}))
         response = client.getresponse()
         content = response.read()
-        for secret in (*self.data.values(), self.server.token):
+        for secret in (self.data['key'], self.data['password'], self.server.token):
             self.assertNotIn(secret.encode(), content)
         return response.status, content
 
@@ -116,6 +116,70 @@ class SetupTests(unittest.TestCase):
             self.assertEqual(cmd[:4], ['docker', '--host', 'unix:///private/test.sock', 'compose'])
             self.assertEqual(cmd[cmd.index('--project-name')+1], 'sat-test')
             self.assertFalse({'DOCKER_CONTEXT','OPENAI_API_KEY','COMPOSE_PROJECT_NAME'} & run.call_args.kwargs['env'].keys())
+
+    def test_cross_provider_keys_and_unlisted_models_never_leave_device(self):
+        for model, key in [('openai/gpt-4.1-mini', 'sk-ant-'), ('openai/gpt-4.1-mini', 'sk-or-'),
+                           ('google/gemini-4-neon', 'sk-'), ('https://example.com', 'sk-'),
+                           ('moonshot/kimi-k3', 'sk-proj-'), ('google/gemini-4-neon', 'abcd.'),
+                           ('anthropic/claude-sonnet-5-5', 'sk-ant-oat01-'),
+                           ('openrouter/other/unknown', 'sk-or-')]:
+            self.data.update(model=model, key=key+'x'*24)
+            self.assertEqual(self.request()[0], 400)
+        self.check.assert_not_called()
+        self.assertFalse(self.file.exists())
+
+    def test_non_openai_selects_lightweight_only(self):
+        self.data.update(model='google/gemini-4-neon', key='AIza'+'x'*26)
+        self.assertEqual(self.request()[0], 202)
+        self.assertEqual(json.loads(self.request('/status')[1])['model'], self.data['model'])
+        self.assertEqual(self.stack.call_args.args[2], 'compose.lightweight.yaml')
+        saved = self.file.read_text()
+        self.assertIn('GEMINI_API_KEY='+self.data['key'], saved)
+        self.assertIn('COMPOSE_FILE=compose.lightweight.yaml', saved)
+        self.assertNotIn('OPENAI_API_KEY', saved)
+        self.assertNotIn('HERMES_API_KEY', saved)
+        self.assertNotIn('OPENCLAW_GATEWAY_TOKEN', saved)
+
+    def test_catalog_destinations_and_headers(self):
+        cases = {
+            'google': ('AIza', 'generativelanguage.googleapis.com', 'x-goog-api-key'),
+            'anthropic': ('sk-ant-', 'api.anthropic.com', 'x-api-key'),
+            'openai': ('sk-', 'api.openai.com', 'Authorization'),
+            'moonshot': ('sk-', 'api.moonshot.ai', 'Authorization'),
+            'zai': ('abcd.', 'api.z.ai', 'Authorization'),
+            'xai': ('xai-', 'api.x.ai', 'Authorization'),
+            'openrouter': ('sk-or-', 'openrouter.ai', 'Authorization'),
+        }
+        opts = wizard.providers.options()
+        self.assertEqual({p['id'] for p in opts}, set(cases))
+        for item in opts:
+            provider = item['id']
+            prefix, host, header = cases[provider]
+            key = prefix + 'a'*32
+            self.assertTrue(item['models'])
+            for model_id in item['models']:
+                name = model_id.split('/', 1)[1]
+                with self.subTest(model=model_id), patch.object(wizard.http.client, 'HTTPSConnection') as conn:
+                    client = conn.return_value
+                    reply = client.getresponse.return_value
+                    reply.status = 200
+                    body = {'data': [{'id': name}]}
+                    if provider == 'google':
+                        body = {'name': 'models/'+name}
+                    elif provider == 'openrouter':
+                        body = {'data': {'label': 'test'}}
+                    elif provider in ('openai','anthropic'):
+                        body = {'id': name}
+                    reply.read.return_value = json.dumps(body).encode()
+                    self.assertIsNone(wizard.providers.check_key(key, model_id))
+                    conn.assert_called_once_with(host, timeout=12)
+                    method, path = client.request.call_args.args
+                    self.assertEqual(method, 'GET')
+                    self.assertNotIn(key, path)
+                    self.assertEqual(client.request.call_args.kwargs['headers'][header],
+                                     ('Bearer ' if header == 'Authorization' else '') + key)
+                    reply.read.return_value = b'{}'
+                    self.assertEqual(wizard.providers.check_key(key, model_id), 'access')
 
     def test_no_redirect_or_inference(self):
         with patch.object(wizard.http.client, 'HTTPSConnection') as connection:

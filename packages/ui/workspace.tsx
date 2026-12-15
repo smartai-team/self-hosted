@@ -1,5 +1,5 @@
 import { DashboardHome, type Entry } from "./DashboardHome"
-import { useEffect, useState } from "react"
+import { useEffect, useState, useSyncExternalStore } from "react"
 import { createRoot } from "react-dom/client"
 import { UiButton, PillDropdownSelect } from "./components/ui"
 import * as Nav from "./components/navigation"
@@ -10,8 +10,39 @@ const themeKey="mc.theme.v1"
 const sidebarKey="mc.desktopSidebar.expanded.v1"
 const path=location.pathname
 const active=path==="/" ? "/chat" : path
-const dark=(localStorage.getItem(themeKey)??(matchMedia("(prefers-color-scheme:dark)").matches?"dark":"light"))==="dark"
-root.dataset.theme=dark?"dark":"light"
+type Mode = "system" | "light" | "dark"
+const os = matchMedia("(prefers-color-scheme: dark)")
+const readMode = (value: string | null): Mode => value === "dark" || value === "light" ? value : "system"
+let preference = readMode(localStorage.getItem(themeKey))
+const subscribers = new Set<() => void>()
+const subscribe = (listener: () => void) => {
+ subscribers.add(listener)
+ return () => subscribers.delete(listener)
+}
+function updateTheme() {
+ const resolved = preference === "system" ? (os.matches ? "dark" : "light") : preference
+ root.dataset.theme = resolved
+ for (const listener of subscribers) listener()
+}
+function chooseTheme(mode: Mode) {
+ preference = mode
+ if (mode === "system") localStorage.removeItem(themeKey)
+ else localStorage.setItem(themeKey, mode)
+ updateTheme()
+}
+os.addEventListener("change", updateTheme)
+window.addEventListener("storage", event => {
+ if (event.key === themeKey || event.key === null) {
+  preference = readMode(localStorage.getItem(themeKey))
+  updateTheme()
+ }
+})
+// The installer runs on a temporary loopback port. Carry only the appearance choice.
+const handoff = path === "/chat" && /^#sat-theme=(light|dark|system)$/.exec(location.hash)
+if (handoff) {
+ history.replaceState(history.state, "", path + location.search)
+ chooseTheme(readMode(handoff[1]))
+} else updateTheme()
 const pages=[
  ["Dashboard","dashboard",Nav.DashboardNavIcon],
  ["Agents","agents",Nav.AgentsNavIcon],
@@ -48,12 +79,11 @@ function Navigation(){
  if(factory!=="hidden")ordered.splice(ordered.findIndex(([,key])=>key===factory)+1,0,item)
  const [expanded,setExpanded]=useState(localStorage.getItem(sidebarKey)!=="0")
  const [open,setOpen]=useState(false)
- const [night,setNight]=useState(dark)
+ const night = useSyncExternalStore(subscribe, () => root.dataset.theme === "dark")
  const navClass=Nav.sidebar(expanded,night,"")
  useEffect(()=>{
-  root.dataset.theme=night?"dark":"light";localStorage.setItem(themeKey,root.dataset.theme)
   root.dataset.compact=String(!expanded);localStorage.setItem(sidebarKey,expanded?"1":"0")
- },[night,expanded])
+ },[expanded])
  useEffect(()=>{const close=(e:KeyboardEvent)=>{if(e.key==="Escape")setOpen(false)}
  window.addEventListener("keydown",close); return ()=>window.removeEventListener("keydown",close)},[])
  const name=pages.find(([,key])=>active==="/"+key)?.[0]??"Smart AI Teams"
@@ -69,13 +99,20 @@ function Navigation(){
  const current=active==="/"+key||(key==="factories"&&path==="/factory")
  return <div key={key}>{(idx===9||idx===15)&&<hr/>}<a href={"/"+key} title={label} aria-current={current?"page":undefined} aria-label={label} className={navClass(current,key)}>
  <Icon/><span>{label}</span></a></div>})}</nav>
- <div className="sat-user"><b>O</b><span>Owner<small>Self-hosted</small></span><button aria-label="Switch theme" onClick={()=>setNight(!night)}><Glyph d="M20 14A9 9 0 0 1 10 3A9 9 0 1 0 20 14Z"/></button></div>
+ <div className="sat-user"><b>O</b><span>Owner<small>Self-hosted</small></span><button aria-label="Switch theme" title={night?"Switch to light mode":"Switch to dark mode"} onClick={()=>chooseTheme(night?"light":"dark")}><Glyph d="M20 14A9 9 0 0 1 10 3A9 9 0 1 0 20 14Z"/></button></div>
  </aside></>
 }
 function Appearance(){
+ const mode = useSyncExternalStore(subscribe, () => preference)
  const [palette,choose]=useState<string>(design.colorPresetId)
  const [font,type]=useState<string>(design.fontPresetId)
- return <section><h2>Appearance</h2><div className="sat-options">
+ return <section><h2>Appearance</h2>
+ <label>Theme
+   <select aria-label="Theme" value={mode} onChange={e=>chooseTheme(readMode(e.target.value))}>
+     <option value="system">System</option><option value="light">Light</option><option value="dark">Dark</option>
+   </select>
+ </label>
+ <div className="sat-options">
  <PillDropdownSelect placement="auto" keyboardNavigation aria-label="Color preset" value={palette} onChange={v=>choose(setGlobalDesignSystem({colorPresetId:v as typeof design.colorPresetId}).colorPresetId)} options={COLOR_PRESET_OPTIONS.map(({id,label})=>({value:id,label}))}/>
  <PillDropdownSelect placement="auto" keyboardNavigation aria-label="Typography" value={font} onChange={v=>type(setGlobalDesignSystem({fontPresetId:v as typeof design.fontPresetId}).fontPresetId)} options={FONT_PRESET_OPTIONS.map(({id,label})=>({value:id,label}))}/>
  </div>
