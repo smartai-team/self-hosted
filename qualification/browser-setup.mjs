@@ -54,7 +54,13 @@ try {
   await page.locator("#submit:enabled").waitFor();
   await theme(page, "light");
   assert.ok(await radio("Light").isChecked());
-  assert.equal(await page.locator("#provider option").count(),7);
+  assert.equal(await page.locator("#provider option").count(),8);
+  assert.ok(await page.locator("#password").evaluate(p=>p.getBoundingClientRect().top<document.querySelector("#provider").getBoundingClientRect().top));
+  assert.equal(await page.getByText("Self-hosted workspace",{exact:true}).count(),0);
+  await page.selectOption("#provider","chatgpt");
+  assert.ok(await page.locator("#key").isHidden());
+  await page.getByRole("button",{name:"Start workspace"}).waitFor();
+  await page.selectOption("#provider","openai");
   await page.locator("#key").fill("AIza" + randomUUID());
   await page.selectOption("#provider","google");
   assert.equal(await page.inputValue("#key"), "");

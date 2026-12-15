@@ -42,7 +42,7 @@ class SetupTests(unittest.TestCase):
         response = client.getresponse()
         content = response.read()
         for secret in (self.data['key'], self.data['password'], self.server.token):
-            self.assertNotIn(secret.encode(), content)
+            if secret: self.assertNotIn(secret.encode(), content)
         return response.status, content
 
     def test_boundary(self):
@@ -128,14 +128,30 @@ class SetupTests(unittest.TestCase):
         self.check.assert_not_called()
         self.assertFalse(self.file.exists())
 
-    def test_non_openai_selects_lightweight_only(self):
+    def test_non_openai_selects_all_three(self):
         self.data.update(model='google/gemini-4-neon', key='AIza'+'x'*26)
         self.assertEqual(self.request()[0], 202)
         self.assertEqual(json.loads(self.request('/status')[1])['model'], self.data['model'])
-        self.assertEqual(self.stack.call_args.args[2], 'compose.lightweight.yaml')
+        self.assertEqual(self.stack.call_args.args[2], 'compose.yaml')
         saved = self.file.read_text()
         self.assertIn('GEMINI_API_KEY='+self.data['key'], saved)
-        self.assertIn('COMPOSE_FILE=compose.lightweight.yaml', saved)
+        self.assertIn('SAT_HERMES_PROVIDER=gemini', saved)
+        self.assertIn('SAT_GATEWAY_MODEL=google/gemini-4-neon', saved)
+        self.assertIn('SAT_CLAW_KEY_NAME=GEMINI_API_KEY', saved)
+        self.assertIn('HERMES_API_KEY', saved)
+        self.assertIn('OPENCLAW_GATEWAY_TOKEN', saved)
+        self.assertNotIn('OPENAI_API_KEY', saved)
+
+    def test_plan_needs_no_key_or_gateway(self):
+        self.data.update(model='chatgpt/plan')
+        self.assertEqual(self.request()[0],400)
+        self.data['key']=''
+        self.assertEqual(self.request()[0],202)
+        self.check.assert_not_called()
+        self.assertEqual(self.stack.call_args.args[2],'compose.lightweight.yaml')
+        saved=self.file.read_text()
+        self.assertIn('SAT_CHATGPT_SECRET=',saved)
+        self.assertIn('COMPOSE_FILE=compose.lightweight.yaml',saved)
         self.assertNotIn('OPENAI_API_KEY', saved)
         self.assertNotIn('HERMES_API_KEY', saved)
         self.assertNotIn('OPENCLAW_GATEWAY_TOKEN', saved)

@@ -1,0 +1,74 @@
+import assert from "node:assert/strict";
+import {test} from "node:test";
+import {DatabaseSync} from "node:sqlite";
+import {randomBytes} from "node:crypto";
+import {chatGPT} from "./chatgpt.mjs";
+import {createRuntimeRouter} from "../dist/runtime/engines.js";
+
+import {fakeProvider} from "../qualification/mock-plan.mjs";
+function fixture(t) {
+  const db=new DatabaseSync(":memory:");
+  t.after(()=>db.close());
+  const secret=randomBytes(32).toString("hex");
+  const state={db,secret,refresh:0,calls:0,sub:"owner"};
+  const send=fakeProvider(state);
+  state.create=()=>chatGPT(db,secret,send);
+  state.plan=state.create();
+  state.start=async()=>{
+    const {url,cookie}=await state.plan.begin();
+    state.params=new URL(url).searchParams;
+    const params=new URLSearchParams({client_id:"issued",state:state.params.get("state"),code:"fixture"});
+    return {params,cookie,finish:()=>state.plan.finish(params,cookie)};
+  };
+  return state;
+}
+test("plan consent binds the browser, PKCE, nonce, signed account and scopes",async t=>{
+  const s=fixture(t);
+  const first=await s.start();
+  await assert.rejects(s.plan.finish(first.params,"wrong"));
+  const invalid=new URLSearchParams(first.params);
+  invalid.set("state","bad");
+  await assert.rejects(s.plan.finish(invalid,first.cookie));
+  for (const key of ["badNonce","invalid","denied"]) {
+    s[key]=true;
+    await assert.rejects((await s.start()).finish());
+    s[key]=false;
+    assert.deepEqual(s.plan.models(),[]);
+  }
+  assert.equal(await (await s.start()).finish(),true);
+  const host=s.params.get("ext_agent_host_id");
+  const again=await s.start();
+  assert.equal(s.params.get("client_id"),"issued");
+  assert.equal(s.params.get("ext_agent_host_id"),host);
+  s.sub="other";
+  await assert.rejects(again.finish());
+  await assert.rejects(again.finish());
+  assert.equal(s.calls,0);
+});
+test("plan survives restart, rotates once, requires completed stream and disconnects without API fallback",async t=>{
+  const s=fixture(t);
+  await (await s.start()).finish();
+  const bytes=s.db.prepare("SELECT sealed FROM plan_connection").get().sealed;
+  assert.equal(Buffer.from(bytes).includes("temporary-access"),false);
+  const plan=s.create();
+  assert.equal(plan.models().length,1);
+  const router=createRuntimeRouter({OPENAI_API_KEY:"ignored"},()=>assert.fail(),undefined,plan);
+  const run=()=>router.run("lightweight",{modelId:"chatgpt/eligible",prompt:"hello",session:"qa",agent:"main"});
+  assert.deepEqual(await Promise.all([run(),run()]),["saved","saved"]);
+  assert.equal(s.refresh,1);
+  s.cut=true;
+  await assert.rejects(run(),/UNCONFIRMED/);
+  s.limit=true;
+  await assert.rejects(run(),/USAGE_LIMIT/);
+  assert.equal(await plan.disconnect(),true);
+  await assert.rejects(run(),/RUNTIME_NOT_CONFIGURED/);
+  assert.equal(s.calls,4);
+  assert.deepEqual(s.create().models(),[]);
+});
+test("failed remote revocation clears the local plan and reports uncertainty",async t=>{
+  const s=fixture(t);
+  await (await s.start()).finish();
+  s.offline=true;
+  assert.equal(await s.plan.disconnect(),false);
+  assert.deepEqual(s.create().models(),[]);
+});

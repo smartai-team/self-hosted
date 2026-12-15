@@ -14,6 +14,17 @@
       <div id="overview"></div>
       <section id="setup" hidden>
         <h1 id="setup-title">Choose your runtime</h1>
+        <div id="plan" hidden>
+          <p id="plan-notice"></p>
+          <button id="connect-plan" type="button">Continue with ChatGPT</button>
+          <button id="disconnect-plan" type="button">Disconnect</button>
+          <p><a href="https://chatgpt.com/settings/usage" target="_blank" rel="noreferrer">Manage usage ↗</a></p>
+          <dialog id="plan-welcome" aria-labelledby="welcome-heading">
+            <h2 id="welcome-heading">Your ChatGPT plan is connected</h2>
+            <p>Eligible requests use your plan or credits, including scheduled runs. Manage usage in ChatGPT settings.</p>
+            <button type="button" id="plan-ok">Choose a model</button>
+          </dialog>
+        </div>
         <form id="runtime-form">
           <fieldset id="choices"><legend>Workspace runtime</legend></fieldset>
           <label id="direct-label" hidden>AI model<select id="direct-model"></select><small>New Lightweight runs send workspace context to the selected provider. Images use the separate OpenAI image key.</small></label>
@@ -49,6 +60,7 @@
         <div class="heading">
           <h1 id="workspace-title">Chat</h1>
           <a id="active" href="/settings"></a>
+          <small id="plan-badge" hidden>Using ChatGPT plan · <a href="https://chatgpt.com/settings/usage" target="_blank" rel="noreferrer">Manage usage ↗</a></small>
         </div>
         <nav id="imagine-tabs" hidden aria-label="Imagine">
           <button type="button" aria-pressed="true" id="composer-tab">Composer</button>

@@ -29,6 +29,8 @@ PORT = 3780
 EXPIRES = 15 * 60
 FULL = 'compose.yaml'
 LIGHT = 'compose.lightweight.yaml'
+PLAN = 'chatgpt/plan'
+HERMES = {'openai': 'openai-api', 'google': 'gemini', 'moonshot': 'kimi-coding'}
 
 
 def save_credentials(folder, password, key, model_id):
@@ -39,14 +41,20 @@ def save_credentials(folder, password, key, model_id):
     settings = {
         'COMPOSE_PROJECT_NAME': 'sat-' + secrets.token_hex(10),
         'SAT_OWNER_TOKEN': f'sat-scrypt-v1.{salt.hex()}.{result.hex()}',
-        'SAT_LIGHTWEIGHT_MODEL': model_id,
-        providers.PROVIDERS[provider].setting: key,
     }
-    if provider == 'openai':
-        settings['OPENCLAW_GATEWAY_TOKEN'] = secrets.token_hex(32)
-        settings['HERMES_API_KEY'] = secrets.token_hex(32)
+    if model_id == PLAN:
+        settings.update(COMPOSE_FILE=LIGHT, SAT_CHATGPT_SECRET=secrets.token_hex(32))
     else:
-        settings['COMPOSE_FILE'] = LIGHT
+        setting = providers.PROVIDERS[provider].setting
+        settings[setting] = key
+        settings.update(
+            SAT_LIGHTWEIGHT_MODEL=model_id, SAT_GATEWAY_MODEL=model_id,
+            SAT_GATEWAY_KEY='${' + setting + '}', SAT_CLAW_KEY_NAME=setting,
+            SAT_HERMES_KEY_NAME='KIMI_API_KEY' if provider == 'moonshot' else setting,
+            SAT_HERMES_PROVIDER=HERMES.get(provider, provider),
+            SAT_HERMES_MODEL=model_id.split('/', 1)[1],
+            OPENCLAW_GATEWAY_TOKEN=secrets.token_hex(32), HERMES_API_KEY=secrets.token_hex(32),
+        )
     # Publish the complete private file without ever replacing a prior install or symlink.
     with tempfile.NamedTemporaryFile(mode='w', dir=folder, prefix='.env.') as f:
         for name, value in settings.items():
@@ -92,6 +100,7 @@ class Setup(HTTPServer):
         self.endpoint = endpoint
         self.project = None
         self.model = None
+        self.compose = FULL
         self.token = secrets.token_urlsafe(32)
         self.deadline = time.monotonic() + EXPIRES
         self.state = 'new'
@@ -114,8 +123,7 @@ class Setup(HTTPServer):
 
     def start_stack(self):
         try:
-            compose = FULL if self.model.startswith('openai/') else LIGHT
-            ok = launch(self.project, self.endpoint, compose)
+            ok = launch(self.project, self.endpoint, self.compose)
         except Exception:
             ok = False
         self.deadline = time.monotonic() + (180 if ok else EXPIRES)
@@ -176,11 +184,12 @@ class Request(BaseHTTPRequestHandler):
             password, key, model = data['password'], data['key'], data['model']
             if (not isinstance(password, str) or not 12 <= len(password) <= 128
                     or password.strip() != password or not password.isprintable()
-                    or model not in providers.MODELS or not providers.valid_key(model.split('/', 1)[0], key)):
+                    or not (model == PLAN and key == '' or
+                            model in providers.MODELS and providers.valid_key(model.split('/', 1)[0], key))):
                 return self.reply(400)
         except (ValueError, KeyError, TypeError, RecursionError):
             return self.reply(400)
-        error = check_key(key, model)
+        error = None if model == PLAN else check_key(key, model)
         if error:
             return self.reply(422, json.dumps({'error': error}).encode())
         if time.monotonic() >= s.deadline:
@@ -188,6 +197,7 @@ class Request(BaseHTTPRequestHandler):
         try:
             project = save_credentials(s.folder, password, key, model)
             s.model = model
+            s.compose = LIGHT if model == PLAN else FULL
         except FileExistsError:
             return self.reply(409)
         except (ValueError, OSError, AttributeError):
@@ -204,9 +214,10 @@ def main():
             sys.exit('Resume needs the original private settings file.')
         with path.open() as stream:
             line = stream.readline(128).strip()
-            saved = next((v.strip().split('=', 1)[1] for v in stream if v.startswith('SAT_LIGHTWEIGHT_MODEL=')),
-                         'openai/gpt-4.1-mini')
-            if saved not in providers.MODELS:
+            values = dict(v.strip().split('=', 1) for v in stream if '=' in v)
+            saved = PLAN if values.get('SAT_CHATGPT_SECRET') else values.get('SAT_LIGHTWEIGHT_MODEL', 'openai/gpt-4.1-mini')
+            compose = values.get('COMPOSE_FILE', FULL)
+            if compose not in (LIGHT, FULL) or saved not in [PLAN, *providers.MODELS]:
                 sys.exit('Unrecognized setup model. Check your original installation settings.')
         if not re.fullmatch('COMPOSE_PROJECT_NAME=sat-[a-f0-9]{20}', line):
             sys.exit('Resume is only available for browser installations.')
@@ -233,6 +244,7 @@ def main():
     with Setup(ROOT, endpoint) as server:
         if project:
             server.model = saved
+            server.compose = compose
             server.start(project)
         url = server.origin + '/#' + server.token
         print('Private setup link (expires in 15 minutes). Open on this computer and keep it private.\n' + url,

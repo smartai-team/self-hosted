@@ -24,7 +24,7 @@ Use the [single-container setup](docs/direct.md) to choose an AI provider and ru
 
 ## Quick start
 
-For a fresh local install on macOS or Linux, start Docker first. You’ll need Git, Python 3.10+ with OpenSSL, Docker Engine 25+, Compose 2.20.2+ and one [supported provider API key](docs/direct.md). Use a private folder outside cloud sync.
+For a fresh local install on macOS or Linux, start Docker first. You’ll need Git, Python 3.10+ with OpenSSL, Docker Engine 25+, Compose 2.20.2+ and either a [provider API key](docs/direct.md) or an eligible ChatGPT plan. Use a private folder outside cloud sync.
 
 ```sh
 git clone https://github.com/smartai-team/smartai-self-hosted.git && cd smartai-self-hosted && python3 -I deploy/setup.py
@@ -34,7 +34,9 @@ git clone https://github.com/smartai-team/smartai-self-hosted.git && cd smartai-
 2. **Choose a provider and model.** Use OpenAI, Anthropic (Claude), Google (Gemini), Moonshot (Kimi), xAI (Grok), Z.ai or OpenRouter. Paste that provider’s API key and choose **Test connection and start**. Setup checks metadata without sending a prompt. Keep Terminal open during installation.
 3. **Open Chat.** Sign in as `owner` with the password you created. Lightweight starts with your selected model. Your provider may charge for messages.
 
-You can start without OpenAI. Selecting OpenAI also installs OpenClaw and Hermes. The other choices install Lightweight alone. Image generation requires an OpenAI key with image access. Codex and Claude Code subscription sign-ins are unavailable in this installer.
+All seven API-key choices configure Lightweight, OpenClaw and Hermes. Switch runtimes in Settings. Image generation still requires an OpenAI key with image access.
+
+**Using a ChatGPT plan instead?** Choose **ChatGPT plan** in step 2 and select **Start workspace**. Open Chat, sign in as the owner, then choose **Continue with ChatGPT**. Pick a model and save. This local [plan connection](docs/workspace.md#chatgpt-plan) uses Lightweight only. For Claude, use an Anthropic API key. Claude Code subscription credentials stay in Claude Code.
 
 Return to [your workspace](http://127.0.0.1:3780/chat) whenever Docker is running. Keep your password in a password manager and protect the local `.env` file. The installer won’t replace an existing one.
 

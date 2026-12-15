@@ -17,26 +17,27 @@
 </div>
 </header>
 <main>
-<div class="label"><span></span>Self-hosted workspace</div>
 <h1 id="title" tabindex="-1">Set up your workspace</h1>
 <p id="intro">Choose a provider for your first chat with Lightweight.</p>
 <form id="install">
+<label for="password">Owner password</label>
+<div class="field"><input id="password" type="password" required minlength="12" maxlength="128" autocomplete="new-password" aria-describedby="password-note">
+<button type="button" id="reveal" aria-label="Show password">Show</button></div>
+<small id="password-note">Use at least 12 characters. Save this password for your next visit.</small>
 <div class="choices">
 <label>Provider<select id="provider" required></select></label>
 <label>Chat model<select id="model" required></select></label>
 </div>
 <small id="runtime-note"></small>
-<label for="password">Owner password</label>
-<div class="field"><input id="password" type="password" required minlength="12" maxlength="128" autocomplete="new-password" aria-describedby="password-note">
-<button type="button" id="reveal" aria-label="Show password">Show</button></div>
-<small id="password-note">Use at least 12 characters. Save this password for your next visit.</small>
+<div id="key-fields">
 <div class="row"><label for="key">API key</label><a id="get-key" hidden rel="noreferrer noopener" target="_blank">Get a key ↗</a></div>
 <input id="key" required type="password" placeholder="Paste your API key" autocomplete="off" spellcheck="false" maxlength="483" aria-describedby="key-note">
 <small id="key-note"></small>
+</div>
 <div role="alert" id="error"></div>
 <button class="primary" id="submit" type="submit">Test connection and start</button>
-<details><summary>Can I use a Codex or Claude Code subscription?</summary>
-<p>This installer uses provider API keys. Codex and Claude Code subscription sign-ins aren’t available here. Use an OpenAI or Anthropic API key with separate API billing.</p></details>
+<details><summary>Can I use my Claude Code subscription?</summary>
+<p>Sign in to Claude Code in its own app. For Claude in this workspace, choose Anthropic and use an API key with separate billing. <a href="https://code.claude.com/docs/en/legal-and-compliance" target="_blank" rel="noopener noreferrer">Learn why ↗</a></p></details>
 </form>
 <button type="button" class="primary" id="retry" hidden>Retry startup</button>
 <section id="progress" hidden>

@@ -2,7 +2,7 @@
 
 [Back to Smart AI Teams](../README.md) · [Installation](#install) · [Work and automations](#work-and-automations) · [Development](#development-and-qualification) · [Agent Computer](#agent-computer)
 
-Run an owner-operated workspace for Chat, Build, Imagine, and Factories on your own server. You supply the server and a [provider API key](direct.md). Image generation and the bundled three-runtime installation require OpenAI. Model providers bill your account for usage.
+Run an owner-operated workspace for Chat, Build, Imagine, and Factories on your own server. You supply the server and a [provider API key](direct.md) or an eligible ChatGPT plan. Image generation requires an OpenAI API key. Model providers bill your account for usage.
 
 See [Lightweight without gateways](direct.md) for a single-container install, model picker, project sandbox and OAuth setup. The following instructions cover the three-harness deployment.
 
@@ -14,11 +14,19 @@ For a fresh local installation, use [Quick start](../README.md#quick-start). The
 
 Select a provider before pasting its API key. Switching providers clears the key. Never paste subscription tokens. Setup reads model metadata from your provider or [key information](https://openrouter.ai/docs/api/api-reference/api-keys/get-current-key) from OpenRouter. It sends no prompt. You still need permission and credit for the first chat. OpenRouter routes requests to upstream providers and its key check does not verify access to a specific model.
 
-OpenAI starts all three runtimes. Each other provider starts only the Lightweight workspace. Both use your chosen model for Lightweight. The appearance switch defaults to **System** and follows your device. Choose **Light** or **Dark** to override it. **Open Chat** carries the choice into the workspace. Change it under **Settings → Appearance**.
+Each API-key choice sets the same initial model for Lightweight, OpenClaw and Hermes. Switching models later in Settings changes Lightweight only. Gateway models stay pinned to the installation choice. A custom OpenClaw policy is preserved. If it conflicts with the requested model, inspect it before retrying. Model access, tool support and usage charges depend on your account and runtime. The appearance switch defaults to **System** and follows your device. Choose **Light** or **Dark** to override it. **Open Chat** carries the choice into the workspace. Change it under **Settings → Appearance**.
 
 The local `.env` file holds the provider key, local service credentials, a unique Compose project name and a salted password verifier. Protect this file and your Docker account. For this setup, sign in as **owner** with the password you chose, including where clients ask for an owner token. The verifier itself cannot sign you in. There is no hosted password reset. Preserve the project name when moving or restoring the installation to reconnect its volumes.
 
 If Docker fails after saving, keep the file and choose **Retry startup**. After closing setup, check that your original local Docker context is active and run `python3 -I deploy/setup.py --resume` in the installation folder. This ignores shell overrides for credentials and project names. If the workspace takes longer than expected, check `docker compose ps` and revisit [Chat](http://127.0.0.1:3780/chat). Do not delete the volumes. An existing install can keep using its original credentials and Compose command.
+
+### ChatGPT plan
+
+For a fresh installation on this computer, choose **ChatGPT plan**, then **Start workspace**. Open Chat, authenticate as the local owner and choose **Continue with ChatGPT**. Authorize usage on OpenAI’s site, then pick an available model and save. This uses [Sign in with ChatGPT](https://developers.openai.com/siwc/token-sharing-open-source/) directly for Lightweight. It does not import a Codex CLI session or configure OpenClaw, Hermes or Imagine.
+
+Eligible requests, including agent and scheduled work, can consume your plan or credits. [Manage usage](https://chatgpt.com/settings/usage) in ChatGPT. The connection binds to one account per installation. Go to **Settings** to reconnect that same account or disconnect it. Disconnect stops new plan requests. Existing provider work may finish. If remote revocation fails, disconnect the app in ChatGPT settings too.
+
+This flow requires the local 127.0.0.1 URL and cookies. The workspace saves encrypted session data in its database. Protect the installation key in the private `.env` separately from volume backups. Keep the original key when restoring on the same host. Never share a configured volume or clone an account registration onto another host. Do not paste subscription credentials into an API key field. [Claude Code subscriptions](https://code.claude.com/docs/en/legal-and-compliance) use Anthropic’s own sign-in inside Claude Code. Choose Anthropic with an API key for Claude in this workspace.
 
 ### Manual or remote installation
 

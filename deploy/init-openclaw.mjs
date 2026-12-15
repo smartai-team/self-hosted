@@ -4,8 +4,23 @@ import { isDeepStrictEqual } from "node:util";
 import { randomUUID } from "node:crypto";
 import { pathToFileURL } from "node:url";
 
-export function initialize(path, template) {
+export function initialize(path, template, model, catalog) {
   const next = JSON.parse(readFileSync(template, "utf8"));
+  if (model && model !== next.agents.defaults.model.primary) {
+    if (!catalog?.includes(model)) throw Error("Unknown gateway model");
+    next.agents.defaults.model.primary = model;
+    const [provider, id] = model.split("/");
+    // These two providers are external plugins in this release. Use the
+    // documented OpenAI-compatible endpoint with the owner's own key.
+    const custom = {
+      moonshot: ["https://api.moonshot.ai/v1", "MOONSHOT_API_KEY"],
+      zai: ["https://api.z.ai/api/paas/v4", "ZAI_API_KEY"],
+    }[provider];
+    if (custom) next.models = { mode: "merge", providers: {
+      [provider]: { baseUrl: custom[0], apiKey: "${" + custom[1] + "}",
+        api: "openai-completions", models: [{id, name:id}] },
+    }};
+  }
   let previous;
   try {
     previous = readFileSync(path, "utf8");
@@ -40,10 +55,18 @@ if (
   process.argv[1] &&
   import.meta.url === pathToFileURL(process.argv[1]).href
 ) {
+  const provider = process.env.SAT_GATEWAY_MODEL?.split("/")[0] || "openai";
+  const name = {openai:"OPENAI",google:"GEMINI",anthropic:"ANTHROPIC",moonshot:"MOONSHOT",
+    xai:"XAI",zai:"ZAI",openrouter:"OPENROUTER"}[provider];
+  if(!name || !process.env[name+"_API_KEY"]?.trim()) throw Error("Missing gateway API key");
   const result = initialize(
     process.env.OPENCLAW_CONFIG_PATH,
     "/etc/sat/openclaw.json",
+    process.env.SAT_GATEWAY_MODEL,
+    JSON.parse(readFileSync("/etc/sat/chat-models.json", "utf8")),
   );
+  if (result === "custom" && process.env.SAT_GATEWAY_MODEL !== "openai/gpt-4.1-mini")
+    throw Error("Custom gateway policy preserved. Check the configured model before startup.");
   if (result === "custom")
     console.warn(
       "Custom configuration preserved. Review the SAT client tool allowlist.",

@@ -38,6 +38,7 @@ export function createRuntimeRouter(
   env: NodeJS.ProcessEnv,
   send: typeof fetch = fetch,
   onUsage?: (tokens: number) => void,
+  plan?: {models(): {id:string}[]; run(request:object,signal:AbortSignal):Promise<unknown>} | null,
 ) {
   const connections = {
     openclaw: { base: env.OPENCLAW_BASE_URL, key: env.OPENCLAW_GATEWAY_TOKEN },
@@ -46,13 +47,16 @@ export function createRuntimeRouter(
   };
 
   function configured(id: RuntimeId) {
-    if(id==="lightweight")return !!availableModels(env).initial;
+    if(id==="lightweight")return plan ? plan.models().length>0 : !!availableModels(env).initial;
     return Boolean(connections[id].base && connections[id].key);
   }
 
   async function run(id: RuntimeId, turn: Turn) {
     if (!configured(id)) throw new Error("RUNTIME_NOT_CONFIGURED");
-    const target=id==="lightweight"?resolveDirect(env,turn.modelId):null;
+    const subscription = id==="lightweight" ? plan : null;
+    if (subscription && !subscription.models().some(m=>m.id===turn.modelId))
+      throw Error("RUNTIME_NOT_CONFIGURED");
+    const target=id==="lightweight"&&!subscription?resolveDirect(env,turn.modelId):null;
     const { base, key } = connections[id];
     const headers: Record<string, string> = {
       "content-type": "application/json",
@@ -92,7 +96,7 @@ export function createRuntimeRouter(
         .digest("hex");
     } else {
       // Workspace history and tool results are carried locally between requests.
-      model = target!.model;
+      model = subscription ? turn.modelId!.slice("chatgpt/".length) : target!.model;
     }
     const toolkit = turn.toolkit;
     // Hermes v1.0.2 executes its own server tools. Its Responses route does
@@ -252,7 +256,9 @@ export function createRuntimeRouter(
           ...(id === "lightweight" ? { store: false } : {}),
       };
       let result:any;
-      if(target && target.provider!=="openai"){
+      if (subscription) {
+        result = await subscription.run(requestBody,signal);
+      } else if(target && target.provider!=="openai"){
         result=await directRound(target,send,requestBody,signal);
       } else {
         const response=await send(new URL("/v1/responses",base),{

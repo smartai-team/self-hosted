@@ -2,13 +2,13 @@
 
 ## Start without either gateway
 
-Use the [browser installer](../README.md#quick-start) with any provider other than OpenAI for a one-container installation. To run Lightweight alone with OpenAI, or to configure several keys manually, run `sh deploy/init-env.sh` once in a fresh checkout. Protect the generated .env. Add at least one provider key from the table, then run the following command.
+The [browser installer](../README.md#quick-start) offers a one-container ChatGPT plan connection. To run Lightweight alone with an API key or configure multiple keys manually, run `sh deploy/init-env.sh` once in a fresh checkout. Protect the generated .env. Add at least one provider key from the table, then run the following command.
 
 ```sh
 docker compose -f compose.lightweight.yaml up --build -d
 ```
 
-Visit http://127.0.0.1:3780, use the **owner** login and your SAT_OWNER_TOKEN, and open Chat. New installations start with Lightweight when a model is configured. Use Settings to change the model. Only the workspace container is required. Use the same Compose file for stop and restart. The regular compose.yaml starts all three harnesses and requires the OpenAI key for the bundled gateways.
+Visit http://127.0.0.1:3780, use the **owner** login and your SAT_OWNER_TOKEN, and open Chat. New installations start with Lightweight when a model is configured. Use Settings to change the model. Only the workspace container is required. Use the same Compose file for stop and restart. The regular compose.yaml starts all three harnesses. The manual defaults use OpenAI. The browser installer configures the bundled gateways for your selected API provider.
 
 | Chat provider | Operator setting | Interface |
 | --- | --- | --- |

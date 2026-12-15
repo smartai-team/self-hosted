@@ -36,6 +36,8 @@ const messages = {
 };
 function configureProviders(items) {
   if (provider.options.length) return;
+  items = [...items];
+  items.splice(1,0,{id:"chatgpt",name:"ChatGPT plan",models:["chatgpt/plan"]});
   provider.replaceChildren(...items.map(item => new Option(item.name, item.id)));
   provider.onchange = () => {
     // Never reuse a key after switching the destination.
@@ -43,11 +45,20 @@ function configureProviders(items) {
     el("error").textContent = "";
     const item = items[provider.selectedIndex];
     model.replaceChildren(...item.models.map(id => new Option(id.slice(item.id.length + 1), id)));
+    const plan = item.id === "chatgpt";
+    el("key-fields").hidden = plan;
+    key.disabled = plan;
+    el("submit").textContent = plan ? "Start workspace" : "Test connection and start";
+    if(plan) {
+      model.options[0].text = "Choose after sign-in";
+      model.disabled = true;
+      el("runtime-note").textContent = "Lightweight only. Sign in with ChatGPT after opening the workspace. Eligible requests use your plan or credits.";
+      return;
+    }
+    model.disabled = false;
     el("get-key").href = item.keys;
     el("get-key").hidden = false;
-    el("runtime-note").textContent = item.id === "openai"
-      ? "Includes OpenClaw and Hermes. Switch runtimes in Settings."
-      : "Installs Lightweight only. No OpenAI key required.";
+    el("runtime-note").textContent = "Starts on Lightweight. Switch to OpenClaw or Hermes in Settings.";
     el("key-note").textContent = item.id === "openrouter"
       ? "We check your OpenRouter key without sending a prompt. Model access and credit are checked on your first chat."
       : "We check model access with " + item.name.split(" · ")[0] + " without sending a prompt. Chat requires API permission and credit.";
@@ -76,7 +87,7 @@ async function status() {
     if (!response.ok) return expired();
     const {state, providers, model: chosen} = await response.json();
     if (state === "ready") {
-      screen("Your workspace is ready", "Lightweight is set up with " + chosen + ".");
+      screen("Your workspace is ready", chosen === "chatgpt/plan" ? "Open Chat to sign in with ChatGPT and choose your model." : "Lightweight is set up with " + chosen + ".");
       el("finish").hidden = false;
     } else if (state === "failed") {
       screen("Docker needs attention", "Your settings are saved. Make sure Docker is running and has enough disk space. Retry with the same settings.");
@@ -120,17 +131,17 @@ form.onsubmit = async event => {
     error.textContent = "Use at least 12 characters with no spaces at either end.";
     return;
   }
-  if (!/^[a-zA-Z0-9_.-]{16,480}$/.test(key.value.trim())) {
+  if (!key.disabled && !/^[a-zA-Z0-9_.-]{16,480}$/.test(key.value.trim())) {
     key.focus();
     error.textContent = "Paste the full API key for the selected provider.";
     return;
   }
   el("submit").disabled = true;
-  el("submit").textContent = "Checking connection…";
+  el("submit").textContent = key.disabled ? "Starting…" : "Checking connection…";
   provider.disabled = model.disabled = true;
   password.readOnly = key.readOnly = true;
   try {
-    const response = await post("/install", {password:password.value, key:key.value.trim(), model:model.value});
+    const response = await post("/install", {password:password.value, key:key.disabled ? "" : key.value.trim(), model:model.value});
     if (response.status === 403) return expired();
     if (response.status === 409) return screen("Settings already exist", "Your existing settings were preserved. Open the workspace from your original installation.");
     if (response.ok) {
@@ -143,10 +154,11 @@ form.onsubmit = async event => {
   } catch {
     return status();
   } finally {
-    provider.disabled = model.disabled = false;
+    provider.disabled = false;
+    model.disabled = key.disabled;
     password.readOnly = key.readOnly = false;
     el("submit").disabled = false;
-    el("submit").textContent = "Test connection and start";
+    el("submit").textContent = key.disabled ? "Start workspace" : "Test connection and start";
   }
 };
 el("submit").disabled = true;

@@ -8,6 +8,7 @@ import { availableModels } from "../dist/runtime/direct.js";
 import { chatActions } from "./chat-actions.mjs";
 import { computerSessions } from "./computer.mjs";
 import http from "node:http";
+import {chatGPT} from "./chatgpt.mjs";
 import {ownerAuth} from "./owner-auth.mjs";
 import { createHash, randomUUID } from "node:crypto";
 import { readFile } from "node:fs/promises";
@@ -61,7 +62,9 @@ export function initialModel(env) {
 
 export function startWorkspace(env = process.env) {
   const authorizeOwner = ownerAuth(env.SAT_OWNER_TOKEN);
-  const workspace = openWorkspace(env.SAT_DATA_DIR || "./workspace-data", initialModel(env));
+  const workspace = openWorkspace(env.SAT_DATA_DIR || "./workspace-data", env.SAT_CHATGPT_SECRET ? null : initialModel(env));
+  const plan=chatGPT(workspace.db,env.SAT_CHATGPT_SECRET);
+  const directModels=()=>plan ? {models:plan.models(),initial:plan.models()[0]?.id} : availableModels(env);
   const operations = workspaceOperations(workspace.db);
   const oauth=oauthClients(workspace.db,env);
   const records = buildRecords(workspace);
@@ -73,7 +76,7 @@ export function startWorkspace(env = process.env) {
   const router = createRuntimeRouter(env, fetch, tokens => {
     try { recordTokens.run(tokens); }
     catch { console.warn("daily_tokens_write_failed"); }
-  });
+  }, plan);
   const computers = computerSessions({ ...router, selectedModel:()=>{
     const state=workspace.settings();
     if(state.runtime==="lightweight"&&state.modelId)return state.modelId;
@@ -218,6 +221,17 @@ export function startWorkspace(env = process.env) {
         return reply(401, { error: "OWNER_LOGIN_REQUIRED" });
       }
 
+      const localHost = "127.0.0.1:"+server.address()?.port;
+      if (plan && req.method==="GET" && path==="/auth/callback") {
+        if(req.headers.host!==localHost)return reply(403,{error:"LOCAL_ONLY"});
+        let destination="/settings?plan=failed";
+        try{
+          const first=await plan.finish(new URL(req.url,"http://localhost").searchParams,req.headers.cookie);
+          destination=first?"/settings?plan=welcome":"/settings?plan=connected";
+        }catch{/* Never expose callback or token response details. */}
+        res.writeHead(303,{Location:destination,"Set-Cookie":"sat_plan=; Max-Age=0; HttpOnly; Path=/auth/callback; SameSite=Lax"});
+        return res.end();
+      }
       if (req.method === "GET" && staticFiles.has(path)) {
         const [name, type, compiled] = staticFiles.get(path);
         const data = await readFile(
@@ -282,7 +296,8 @@ export function startWorkspace(env = process.env) {
           .all();
         return reply(200, {
           ...workspace.settings(),
-          direct:availableModels(env),
+          direct:directModels(),
+          plan:plan ? {connected:plan.models().length>0} : undefined,
           options: options(),
           restartable: workspace.db
             .prepare(
@@ -348,6 +363,7 @@ export function startWorkspace(env = process.env) {
         req.method !== "POST" ||
         ![
           "/api/oauth/begin","/api/oauth/disconnect",
+          "/api/plan/begin","/api/plan/disconnect",
           "/api/project/save","/api/project/delete",
           "/api/runtime",
           "/api/chat/review","/api/chat/memory",
@@ -399,6 +415,14 @@ export function startWorkspace(env = process.env) {
       }
       if (!body || typeof body !== "object")
         return reply(400, { error: "INVALID_REQUEST" });
+      if(path==="/api/plan/begin" || path==="/api/plan/disconnect"){
+        if(!plan || req.headers.host!==localHost || req.headers.origin!=="http://"+localHost)
+          return reply(403,{error:"LOCAL_ONLY"});
+        if(path==="/api/plan/disconnect")return reply(200,{revoked:await plan.disconnect()});
+        const {url,cookie}=await plan.begin(server.address().port);
+        res.setHeader("Set-Cookie",cookie);
+        return reply(200,{url});
+      }
       if (sms) {
         if (body.from !== env.SAT_SMS_OWNER_NUMBER || typeof body.id !== "string" ||
             !/^[A-Za-z0-9_-]{1,96}$/.test(body.id) || typeof body.text !== "string" || !body.text.trim() || body.text.length > 1600)
@@ -588,7 +612,7 @@ export function startWorkspace(env = process.env) {
           return reply(400, { error: "INVALID_RUNTIME" });
         if (!router.configured(body.runtime))
           return reply(409, { error: "RUNTIME_NOT_CONFIGURED" });
-        const direct=availableModels(env);
+        const direct=directModels();
         const modelId=body.runtime==="lightweight"?body.modelId??direct.initial:null;
         if(body.runtime==="lightweight"&&!direct.models.some(m=>m.id===modelId&&m.configured))
           return reply(409,{error:"MODEL_UNAVAILABLE"});
