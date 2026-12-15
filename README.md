@@ -24,27 +24,19 @@ Use the [single-container setup](docs/direct.md) to choose an AI provider and ru
 
 ## Quick start
 
-You’ll need **Git**, **Docker Engine 25+**, **Docker Compose 2.20.2+**, **OpenSSL**, and an **OpenAI API key** with access to text and image models. Each installation has one trusted owner.
-
-**1. Clone the repository and generate local credentials.**
+For a fresh local install on macOS or Linux, start Docker first. You’ll need Git, Python 3.10+ with OpenSSL, Docker Engine 25+, Compose 2.20.2+ and an [OpenAI API key](https://platform.openai.com/api-keys). Use a private folder outside cloud sync.
 
 ```sh
-git clone https://github.com/smartai-team/smartai-self-hosted.git
-cd smartai-self-hosted
-sh deploy/init-env.sh
+git clone https://github.com/smartai-team/smartai-self-hosted.git && cd smartai-self-hosted && python3 -I deploy/setup.py
 ```
 
-If you already have a `.env` file, the script stops and preserves it. Keep your existing credentials when upgrading.
+1. **Create a password.** The installer opens a private page on your computer. If it doesn’t open automatically, use the temporary link in Terminal.
+2. **Paste your key and choose Test connection and start.** Setup checks access to GPT-4.1 mini with OpenAI without generating a response. Keep Terminal open while Docker downloads the runtimes.
+3. **Open Chat.** Sign in as `owner` with the password you created. Start on Lightweight and switch to OpenClaw or Hermes in Settings. OpenAI bills your account for usage. Image generation requires separate model access.
 
-**2. Add your key and start the workspace.** Open `.env` in a local editor, fill in `OPENAI_API_KEY`, and keep the file private.
+Return to [your workspace](http://127.0.0.1:3780/chat) whenever Docker is running. Keep your password in a password manager and protect the local `.env` file. The installer won’t replace an existing one.
 
-```sh
-docker compose up --build -d
-```
-
-**3. Sign in at [127.0.0.1:3780](http://127.0.0.1:3780).** Use `owner` as the username and the generated `SAT_OWNER_TOKEN` as the password. New installations start with Lightweight and GPT-4.1 mini when the OpenAI key is configured. To switch to OpenClaw or Hermes, open **Settings** and save your choice.
-
-Running on a remote server? Open an SSH tunnel from your computer with `ssh -L 3780:127.0.0.1:3780 user@server` and use the same local link. [Remote access and backups →](docs/workspace.md#install)
+[Manual installation, existing credentials and recovery](docs/workspace.md#install) · [Single-container setup and other providers](docs/direct.md)
 
 > [!NOTE]
 > Self-hosting is free for personal and internal business use. You pay for your server and model usage. Your workspace stores history locally and sends relevant prompts and file contents to your AI provider.

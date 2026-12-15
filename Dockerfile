@@ -13,7 +13,10 @@ COPY package.json LICENSE.md THIRD_PARTY_NOTICES.md ./
 COPY clients/apple/Licenses ./font-licenses
 COPY packages/workspace/openclaw/LICENSE.openclaw ./packages/workspace/openclaw/
 COPY app ./app
-RUN mkdir /data && chown node:node /data
+# Restrictive host umasks must not make the bundled code unreadable for USER node.
+RUN chmod -R a+rX /app/app /app/dist /app/packages /app/font-licenses \
+    && chmod a+r /app/package.json /app/LICENSE.md /app/THIRD_PARTY_NOTICES.md \
+    && mkdir /data && chown node:node /data
 USER node
 ENV SAT_BIND=0.0.0.0 SAT_DATA_DIR=/data PORT=3780
 CMD ["node","app/server.mjs"]

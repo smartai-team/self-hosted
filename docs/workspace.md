@@ -8,6 +8,18 @@ See [Lightweight without gateways](direct.md) for a single-container install, mo
 
 ## Install
 
+### Local browser setup
+
+For a fresh local installation, use [Quick start](../README.md#quick-start). The setup page listens only on the loopback interface and requires the private link printed by the installer. Keep that link private. It expires after 15 minutes. If setup expires before saving, run `python3 -I deploy/setup.py` in the same folder.
+
+The connection check requests [model metadata](https://developers.openai.com/api/reference/resources/models/methods/retrieve) from OpenAI. A restricted key needs permission to read the model. The first chat also needs Responses access and available provider credit. Setup never generates a paid test reply.
+
+The local `.env` file holds the provider key, local service credentials, a unique Compose project name and a salted password verifier. Protect this file and your Docker account. For this setup, sign in as **owner** with the password you chose, including where clients ask for an owner token. The verifier itself cannot sign you in. There is no hosted password reset. Preserve the project name when moving or restoring the installation to reconnect its volumes.
+
+If Docker fails after saving, keep the file and run `docker compose up --build -d` in the installation folder once Docker is available. If the workspace takes longer than expected, check `docker compose ps` and revisit [Chat](http://127.0.0.1:3780/chat). Do not delete the volumes. An existing install can keep using its original credentials and Compose command.
+
+### Manual or remote installation
+
 Install Docker Engine 25 or later, Compose 2.20.2 or later, and OpenSSL. Compose waits for both agent gateways to become ready on first startup. Run the following command from the repository root.
 
 ```sh

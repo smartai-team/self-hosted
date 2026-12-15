@@ -1,0 +1,37 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Set up Smart AI Teams</title>
+<link rel="stylesheet" href="/setup.css">
+<script defer src="/setup.js"></script>
+</head>
+<body>
+<header><img width="34" height="34" src="/logo.png" alt="">Smart AI Teams</header>
+<main>
+<div class="label"><span></span>Self-hosted workspace</div>
+<h1 id="title" tabindex="-1">Set up your workspace</h1>
+<p id="intro">Start with Lightweight. You can switch runtimes later in Settings.</p>
+<form id="install">
+<label for="password">Owner password</label>
+<div class="field"><input id="password" type="password" required minlength="12" maxlength="128" autocomplete="new-password" aria-describedby="password-note">
+<button type="button" id="reveal">Show</button></div>
+<small id="password-note">Use at least 12 characters. Save this password for your next visit.</small>
+<div class="row"><label for="key">OpenAI API key</label><a href="https://platform.openai.com/api-keys" rel="noreferrer noopener" target="_blank">Get a key ↗</a></div>
+<input id="key" required type="password" placeholder="sk-…" autocomplete="off" spellcheck="false" maxlength="483" aria-describedby="key-note">
+<small id="key-note">We’ll check access to GPT-4.1 mini with OpenAI. No prompt is sent. Your key stays in a private settings file on this computer.</small>
+<div role="alert" id="error"></div>
+<button class="primary" id="submit" type="submit">Test connection and start</button>
+</form>
+<section id="progress" hidden>
+<div class="track"><span></span></div>
+<p id="status" role="status"></p>
+</section>
+<section id="finish" hidden>
+<p>Sign in with the username <strong>owner</strong> and the password you just created. OpenAI bills your account when you send a message.</p>
+<a class="primary" href="http://127.0.0.1:3780/chat" rel="noreferrer">Open Chat →</a>
+</section>
+</main>
+<footer>Local installation · No Smart AI Teams subscription required</footer>
+</body></html>

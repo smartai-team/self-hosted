@@ -8,7 +8,8 @@ import { availableModels } from "../dist/runtime/direct.js";
 import { chatActions } from "./chat-actions.mjs";
 import { computerSessions } from "./computer.mjs";
 import http from "node:http";
-import { createHash, randomUUID, timingSafeEqual } from "node:crypto";
+import {ownerAuth} from "./owner-auth.mjs";
+import { createHash, randomUUID } from "node:crypto";
 import { readFile } from "node:fs/promises";
 import { pathToFileURL } from "node:url";
 import {
@@ -59,13 +60,7 @@ export function initialModel(env) {
 }
 
 export function startWorkspace(env = process.env) {
-  if (!env.SAT_OWNER_TOKEN || env.SAT_OWNER_TOKEN.length < 32)
-    throw Error(
-      "Set SAT_OWNER_TOKEN to a random secret of at least 32 characters",
-    );
-  const auth = hash(
-    "Basic " + Buffer.from("owner:" + env.SAT_OWNER_TOKEN).toString("base64"),
-  );
+  const authorizeOwner = ownerAuth(env.SAT_OWNER_TOKEN);
   const workspace = openWorkspace(env.SAT_DATA_DIR || "./workspace-data", initialModel(env));
   const operations = workspaceOperations(workspace.db);
   const oauth=oauthClients(workspace.db,env);
@@ -217,9 +212,9 @@ export function startWorkspace(env = process.env) {
         return reply(401, { error: "SESSION_EXPIRED" });
       if (
         !device && !sms &&
-        !timingSafeEqual(auth, hash(req.headers.authorization || ""))
+        !(await authorizeOwner(req.headers.authorization))
       ) {
-        res.setHeader("WWW-Authenticate", 'Basic realm="Smart AI Teams"');
+        res.setHeader("WWW-Authenticate", 'Basic realm="Smart AI Teams", charset="UTF-8"');
         return reply(401, { error: "OWNER_LOGIN_REQUIRED" });
       }
 

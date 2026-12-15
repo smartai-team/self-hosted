@@ -5,3 +5,4 @@ dist/
 *.tgz
 workspace-data/
 /workspace/
+__pycache__/

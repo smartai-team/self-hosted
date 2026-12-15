@@ -1,0 +1,71 @@
+// Run after npm run build. The setup HTTP server and owner login are real.
+// Only provider lookup and Docker launch are replaced in this loopback test.
+import assert from "node:assert/strict";
+import {once} from "node:events";
+import {randomUUID} from "node:crypto";
+import {mkdtemp, readFile, rm} from "node:fs/promises";
+import {tmpdir} from "node:os";
+import {join} from "node:path";
+import {createInterface} from "node:readline";
+import {spawn} from "node:child_process";
+import {parseEnv} from "node:util";
+import {startWorkspace} from "../app/server.mjs";
+const {chromium} = await import(process.env.SAT_PLAYWRIGHT_MODULE || "playwright");
+const dir = await mkdtemp(join(tmpdir(), "sat-setup-"));
+const password = randomUUID();
+const child = spawn("python3", ["-I", "-c", `
+import importlib.util,sys
+from pathlib import Path
+spec = importlib.util.spec_from_file_location("setup", "deploy/setup.py")
+app = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(app)
+app.check_key = lambda k: 'key' if k.endswith('bad') else None
+app.launch = lambda project: True
+with app.Setup(Path(sys.argv[1])) as server:
+    print(server.origin + '/#' + server.token, flush=True)
+    server.serve_forever()
+`, dir], {stdio:["ignore","pipe","inherit"]});
+let browser, server;
+try {
+  const [url] = await once(createInterface({input:child.stdout}), "line", {signal:AbortSignal.timeout(8000)});
+  browser = await chromium.launch({executablePath:process.env.SAT_CHROME_PATH || undefined, headless:true});
+  const page = await browser.newPage({viewport:{width:390,height:844}});
+  page.setDefaultTimeout(8000);
+  const errors = [];
+  page.on("pageerror", e => errors.push(e.name));
+  await page.goto(url);
+  await page.locator("#submit:enabled").waitFor();
+  assert.equal(new URL(page.url()).hash, "");
+  assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
+  if (process.env.SAT_SETUP_SCREEN) await page.screenshot({path:process.env.SAT_SETUP_SCREEN, fullPage:true});
+  await page.locator("#password").fill(password);
+  await page.locator("#key").fill("sk-" + randomUUID() + "bad");
+  await page.locator("#key").press("Enter");
+  await page.getByText(/didn’t recognize/).waitFor();
+  await assert.rejects(readFile(join(dir, ".env")), {code:"ENOENT"});
+  await page.locator("#key").fill("sk-" + randomUUID());
+  await page.locator("#submit").click();
+  const link = page.getByRole("link",{name:/Open Chat/});
+  await link.waitFor();
+  assert.equal(await link.getAttribute("href"), "http://127.0.0.1:3780/chat");
+  const text = await readFile(join(dir, ".env"), "utf8");
+  assert.ok(!text.includes(password));
+  server = startWorkspace({...parseEnv(text), PORT:"0", SAT_DATA_DIR:dir});
+  await once(server,"listening");
+  const origin = "http://127.0.0.1:" + server.address().port;
+  assert.equal((await fetch(origin+"/chat")).status,401);
+  const owner = await browser.newPage({httpCredentials:{username:"owner",password,origin}});
+  owner.setDefaultTimeout(10000);
+  await owner.goto(origin+"/chat");
+  await owner.locator("#prompt").waitFor();
+  const result = await owner.evaluate(async () => (await fetch("/api/workspace")).json());
+  assert.equal(result.runtime, "lightweight");
+  assert.equal(result.modelId,"openai/gpt-4.1-mini");
+  assert.deepEqual(errors, []);
+  console.log("Setup, key retry, owner authentication and Lightweight Chat passed");
+} finally {
+  child.kill();
+  await browser?.close();
+  if (server) await new Promise(resolve=>server.close(resolve));
+  await rm(dir,{recursive:true,force:true});
+}
