@@ -7,7 +7,7 @@
   "scripts": {
     "build": "npm run build:core && node packages/ui/bundle.mjs",
     "qualify:local": "npm run build && npm test && node qualification/browser-shell.mjs && node qualification/browser-operations.mjs && node qualification/browser-direct.mjs && node qualification/browser-memory.mjs && node qualification/browser-build.mjs",
-    "test": "node --import tsx --test packages/workspace/*/*.test.ts app/*.test.mjs",
+    "test": "node --import tsx --test packages/workspace/*/*.test.ts app/*.test.mjs qualification/init-env.test.mjs",
     "start": "node app/server.mjs",
     "build:core": "tsc -p tsconfig.json"
   },
