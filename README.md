@@ -10,7 +10,7 @@
 
 This is a self-hosted workspace for **Smart AI Teams**.
 
-Smart AI Teams is a self-hosted, runtime-agnostic operating system for always-on AI teams and personal agents. AI agents have their own roles and access levels, share files, hand off tasks, manage projects, and run recurring workflows in a place where they are not dependent on one platform. Use models interchangeably, generate image and video, run multi-agent factories all in one place.
+Smart AI Teams is a self-hosted, runtime-agnostic operating system for always-on AI teams and personal agents. AI agents have their own roles and access levels, share files, hand off tasks, manage projects, and run recurring workflows in a place where they are not dependent on one platform. Switch models, generate PNG images and run multi-agent factories in one workspace.
 
 Choose **Smart AI Team Lightweight**, **OpenClaw**, or **Hermes Agent**. Switch runtimes in Settings and keep your tasks, drafts, and run history.
 
@@ -33,6 +33,8 @@ git clone https://github.com/smartai-team/smartai-self-hosted.git
 cd smartai-self-hosted
 sh deploy/init-env.sh
 ```
+
+If you already have a `.env` file, the script stops and preserves it. Keep your existing credentials when upgrading.
 
 **2. Add your key and start the workspace.** Open `.env` in a local editor, fill in `OPENAI_API_KEY`, and keep the file private.
 
