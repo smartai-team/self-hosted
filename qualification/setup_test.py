@@ -20,7 +20,7 @@ class SetupTests(unittest.TestCase):
         self.addCleanup(folder.cleanup)
         self.folder = Path(folder.name)
         self.file = self.folder / '.env'
-        self.server = wizard.Setup(self.folder)
+        self.server = wizard.Setup(self.folder, 'unix:///private/test.sock')
         thread = threading.Thread(target=self.server.serve_forever, args=(0.01,), daemon=True)
         thread.start()
         self.addCleanup(self.server.server_close)
@@ -90,6 +90,32 @@ class SetupTests(unittest.TestCase):
         self.assertEqual(json.loads(self.request('/status')[1])['state'], 'failed')
         self.assertEqual(self.request()[0], 409)
         self.stack.assert_called_once()
+
+    def test_retry_uses_original_endpoint_and_project(self):
+        self.stack.return_value = False
+        self.assertEqual(self.request()[0], 202)
+        self.assertEqual(json.loads(self.request('/status')[1])['state'], 'failed')
+        saved = self.file.read_bytes()
+        self.stack.return_value = True
+        self.assertEqual(self.request('/retry')[0], 202)
+        self.assertEqual(json.loads(self.request('/status')[1])['state'], 'ready')
+        self.assertEqual(self.stack.call_args_list[0], self.stack.call_args_list[1])
+        self.assertEqual(self.stack.call_args.args[1], 'unix:///private/test.sock')
+        self.assertEqual(self.request('/retry')[0], 409)
+        self.assertEqual(self.file.read_bytes(), saved)
+
+    def test_docker_command_keeps_local_socket_and_ignores_exported_settings(self):
+        with patch.dict(os.environ, {'OPENAI_API_KEY':'wrong', 'COMPOSE_PROJECT_NAME':'other',
+                                     'DOCKER_CONTEXT':'another'}), patch.object(wizard.subprocess, 'run') as run:
+            run.side_effect = OSError
+            module = importlib.util.module_from_spec(spec)
+            spec.loader.exec_module(module)
+            with self.assertRaises(OSError):
+                module.launch('sat-test', 'unix:///private/test.sock')
+            cmd = run.call_args.args[0]
+            self.assertEqual(cmd[:4], ['docker', '--host', 'unix:///private/test.sock', 'compose'])
+            self.assertEqual(cmd[cmd.index('--project-name')+1], 'sat-test')
+            self.assertFalse({'DOCKER_CONTEXT','OPENAI_API_KEY','COMPOSE_PROJECT_NAME'} & run.call_args.kwargs['env'].keys())
 
     def test_no_redirect_or_inference(self):
         with patch.object(wizard.http.client, 'HTTPSConnection') as connection:

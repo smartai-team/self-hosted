@@ -17,7 +17,7 @@ a,button{color:#c6c4ff}
 a{font-size:14px;text-underline-offset:4px}
 .field{position:relative}
 button,input{font:inherit}
-input{width:100%;margin:8px 0;padding:13px 14px;background:#1b1c21;color:white;border:1px solid #42434b;border-radius:11px}
+input{width:100%;margin:8px 0;padding:13px 14px;background:#1b1c21;color:white;border:1px solid #7d7d8e;border-radius:11px}
 #password{padding-right:76px}
 #reveal{position:absolute;right:6px;top:12px;padding:10px;font-size:14px}
 button{background:none;border:none;cursor:pointer}
@@ -35,3 +35,4 @@ footer{text-align:center;font-size:13px}
 @keyframes slide{to{transform:translateX(150%)}}
 @media(prefers-reduced-motion:reduce){.track span{animation:none}}
 @media(max-width:500px){body{padding:24px 20px}main{padding:34px 0}}
+[hidden]{display:none!important}

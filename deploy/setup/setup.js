@@ -10,7 +10,7 @@ const messages = {
   network: "Couldn’t reach OpenAI. Check your internet connection and try again.",
 };
 function screen(title, intro) {
-  form.hidden = el("progress").hidden = el("finish").hidden = true;
+  el("retry").hidden = form.hidden = el("progress").hidden = el("finish").hidden = true;
   el("title").textContent = title;
   el("intro").textContent = intro;
   el("title").focus();
@@ -33,7 +33,8 @@ async function status() {
       screen("Your workspace is ready", "Lightweight is set up with GPT-4.1 mini.");
       el("finish").hidden = false;
     } else if (state === "failed") {
-      screen("Docker needs attention", "Your settings are saved. Check Docker and the message in Terminal to resume without creating a new workspace.");
+      screen("Docker needs attention", "Your settings are saved. Make sure Docker is running and has enough disk space. Retry with the same settings.");
+      el("retry").hidden = false;
     } else if (state === "starting") {
       if (el("progress").hidden) {
         screen("Starting your workspace", "Your key passed the model access check. Docker is preparing the workspace and runtimes.");
@@ -42,15 +43,23 @@ async function status() {
       }
       setTimeout(status, 2500);
     } else {
-      form.hidden = false;
+      el("retry").hidden = form.hidden = false;
       el("submit").disabled = false;
     }
   } catch {
     screen("Connection interrupted", "Reopen the private setup link from Terminal to check the installation. Your settings may already be saved.");
   }
 }
+el("retry").onclick = async () => {
+  el("retry").disabled = true;
+  try { await post("/retry"); }
+  catch { /* Check the status before suggesting another attempt. */ }
+  finally { el("retry").disabled = false; }
+  await status();
+};
 el("reveal").onclick = () => {
   password.type = password.type === "password" ? "text" : "password";
+  el("reveal").setAttribute("aria-label", password.type === "password" ? "Show password" : "Hide password");
   el("reveal").textContent = password.type === "password" ? "Show" : "Hide";
 };
 form.onsubmit = async event => {

@@ -16,7 +16,7 @@ The connection check requests [model metadata](https://developers.openai.com/api
 
 The local `.env` file holds the provider key, local service credentials, a unique Compose project name and a salted password verifier. Protect this file and your Docker account. For this setup, sign in as **owner** with the password you chose, including where clients ask for an owner token. The verifier itself cannot sign you in. There is no hosted password reset. Preserve the project name when moving or restoring the installation to reconnect its volumes.
 
-If Docker fails after saving, keep the file and run `docker compose up --build -d` in the installation folder once Docker is available. If the workspace takes longer than expected, check `docker compose ps` and revisit [Chat](http://127.0.0.1:3780/chat). Do not delete the volumes. An existing install can keep using its original credentials and Compose command.
+If Docker fails after saving, keep the file and choose **Retry startup**. After closing setup, check that your original local Docker context is active and run `python3 -I deploy/setup.py --resume` in the installation folder. This ignores shell overrides for credentials and project names. If the workspace takes longer than expected, check `docker compose ps` and revisit [Chat](http://127.0.0.1:3780/chat). Do not delete the volumes. An existing install can keep using its original credentials and Compose command.
 
 ### Manual or remote installation
 

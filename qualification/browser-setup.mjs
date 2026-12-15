@@ -20,8 +20,8 @@ spec = importlib.util.spec_from_file_location("setup", "deploy/setup.py")
 app = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(app)
 app.check_key = lambda k: 'key' if k.endswith('bad') else None
-app.launch = lambda project: True
-with app.Setup(Path(sys.argv[1])) as server:
+app.launch = lambda project, endpoint: True
+with app.Setup(Path(sys.argv[1]), "unix:///test") as server:
     print(server.origin + '/#' + server.token, flush=True)
     server.serve_forever()
 `, dir], {stdio:["ignore","pipe","inherit"]});

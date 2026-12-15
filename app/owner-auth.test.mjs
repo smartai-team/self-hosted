@@ -27,6 +27,8 @@ test("only the chosen password works, including concurrent browser requests", as
   assert.equal(await check("Bearer " + password), false);
   assert.equal(await check(undefined), false);
   const valid = basic(password);
+  const fresh = ownerAuth(verifier);
+  assert.deepEqual(await Promise.all([fresh(basic(password+"x")), fresh(valid)]), [false, true]);
   assert.deepEqual(await Promise.all([check(valid), check(valid), check(basic(password+"x"))]),
     [true, true, false]);
   assert.equal(await check(valid), true);

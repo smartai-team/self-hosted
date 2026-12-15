@@ -16,14 +16,15 @@
 <form id="install">
 <label for="password">Owner password</label>
 <div class="field"><input id="password" type="password" required minlength="12" maxlength="128" autocomplete="new-password" aria-describedby="password-note">
-<button type="button" id="reveal">Show</button></div>
+<button type="button" id="reveal" aria-label="Show password">Show</button></div>
 <small id="password-note">Use at least 12 characters. Save this password for your next visit.</small>
 <div class="row"><label for="key">OpenAI API key</label><a href="https://platform.openai.com/api-keys" rel="noreferrer noopener" target="_blank">Get a key ↗</a></div>
 <input id="key" required type="password" placeholder="sk-…" autocomplete="off" spellcheck="false" maxlength="483" aria-describedby="key-note">
-<small id="key-note">We’ll check access to GPT-4.1 mini with OpenAI. No prompt is sent. Your key stays in a private settings file on this computer.</small>
+<small id="key-note">We check model access without sending a prompt. Chat needs Responses access and OpenAI credit. Your key is saved locally.</small>
 <div role="alert" id="error"></div>
 <button class="primary" id="submit" type="submit">Test connection and start</button>
 </form>
+<button type="button" class="primary" id="retry" hidden>Retry startup</button>
 <section id="progress" hidden>
 <div class="track"><span></span></div>
 <p id="status" role="status"></p>

@@ -22,7 +22,7 @@ MODEL = 'gpt-4.1-mini'
 HOST = '127.0.0.1'
 PORT = 3780
 EXPIRES = 15 * 60
-COMPOSE = ['docker', 'compose', '--env-file', '.env', '-f', 'compose.yaml']
+COMPOSE = ['compose', '--env-file', '.env', '-f', 'compose.yaml']
 
 
 def check_key(key):
@@ -71,8 +71,8 @@ def docker(args, timeout=20):
                           timeout=timeout, check=True, text=True).stdout.strip()
 
 
-def launch(project):
-    docker(COMPOSE + ['--project-name', project, 'up', '--build', '-d'], 1800)
+def launch(project, endpoint):
+    docker(['docker', '--host', endpoint] + COMPOSE + ['--project-name', project, 'up', '--build', '-d'], 1800)
     for _ in range(60):
         conn = http.client.HTTPConnection(HOST, PORT, timeout=2)
         try:
@@ -89,10 +89,12 @@ def launch(project):
 
 
 class Setup(HTTPServer):
-    def __init__(self, folder):
+    def __init__(self, folder, endpoint):
         super().__init__((HOST, 0), Request)
         self.origin = f'http://{HOST}:{self.server_port}'
         self.folder = folder
+        self.endpoint = endpoint
+        self.project = None
         self.token = secrets.token_urlsafe(32)
         self.deadline = time.monotonic() + EXPIRES
         self.state = 'new'
@@ -107,15 +109,21 @@ class Setup(HTTPServer):
         # Never print a request, credential or provider response.
         print('Setup request interrupted.', file=sys.stderr)
 
-    def start_stack(self, project):
+    def start(self, project):
+        self.project = project
+        self.state = 'starting'
+        self.deadline = time.monotonic() + 2000
+        threading.Thread(target=self.start_stack).start()
+
+    def start_stack(self):
         try:
-            ok = launch(project)
+            ok = launch(self.project, self.endpoint)
         except Exception:
             ok = False
-        self.deadline = time.monotonic() + 180
+        self.deadline = time.monotonic() + (180 if ok else EXPIRES)
         self.state = 'ready' if ok else 'failed'
         print('Workspace ready at http://127.0.0.1:3780/chat' if ok else
-              'Settings were saved. Fix Docker, then run docker compose up --build -d here.', flush=True)
+              'Settings saved. Check Docker and retry in your browser or run python3 -I deploy/setup.py --resume.', flush=True)
 
 
 class Request(BaseHTTPRequestHandler):
@@ -156,6 +164,9 @@ class Request(BaseHTTPRequestHandler):
             return self.reply(403)
         if self.path == '/status':
             return self.reply(200, json.dumps({'state': s.state}).encode())
+        if self.path == '/retry' and s.state == 'failed':
+            s.start(s.project)
+            return self.reply(202, b'{}')
         if self.path != '/install' or s.state != 'new':
             return self.reply(409)
         if (self.headers.get('Transfer-Encoding') or len(self.headers.get_all('Content-Length', [])) != 1
@@ -182,24 +193,33 @@ class Request(BaseHTTPRequestHandler):
             return self.reply(409)
         except (ValueError, OSError, AttributeError):
             return self.reply(500)
-        s.state = 'starting'
-        s.deadline = time.monotonic() + 2000
-        threading.Thread(target=s.start_stack, args=(project,)).start()
+        s.start(project)
         self.reply(202, b'{}')
 
 
 def main():
-    if os.path.lexists(ROOT / '.env'):
-        sys.exit('Existing .env preserved. Start your existing installation with Docker Compose.')
+    path = ROOT / '.env'
+    project = None
+    if sys.argv[1:] == ['--resume']:
+        if not path.is_file() or path.is_symlink() or path.stat().st_mode & 0o077:
+            sys.exit('Resume needs the original private settings file.')
+        with path.open() as stream:
+            line = stream.readline(128).strip()
+        if not re.fullmatch('COMPOSE_PROJECT_NAME=sat-[a-f0-9]{20}', line):
+            sys.exit('Resume is only available for browser installations.')
+        project = line.split('=', 1)[1]
+    elif os.path.lexists(path):
+        sys.exit('Existing .env preserved. For a browser installation, run python3 -I deploy/setup.py --resume.')
     if not hasattr(hashlib, 'scrypt'):
         sys.exit('Install Python 3 with OpenSSL support, then run python3 -I deploy/setup.py again.')
     try:
         if os.environ.get('DOCKER_HOST') or os.environ.get('DOCKER_CONTEXT'):
             sys.exit('Use a local Docker context without DOCKER_HOST or DOCKER_CONTEXT overrides.')
-        if not docker(['docker', 'context', 'inspect', '--format', '{{.Endpoints.docker.Host}}']).startswith('unix://'):
+        endpoint = docker(['docker', 'context', 'inspect', '--format', '{{.Endpoints.docker.Host}}'])
+        if not endpoint.startswith('unix:///'):
             sys.exit('Select a local Docker context first.')
-        docker(['docker', 'info', '--format', '{{.ServerVersion}}'])
-        docker(['docker', 'compose', 'version'])
+        docker(['docker', '--host', endpoint, 'info', '--format', '{{.ServerVersion}}'])
+        docker(['docker', '--host', endpoint, 'compose', 'version'])
     except (OSError, subprocess.SubprocessError):
         sys.exit('Start Docker Desktop or Docker Engine with Compose, then rerun python3 -I deploy/setup.py.')
     with socket.socket() as sock:
@@ -207,7 +227,9 @@ def main():
             sock.bind((HOST, PORT))
         except OSError:
             sys.exit('Port 3780 is already in use. Check your existing workspace before installing.')
-    with Setup(ROOT) as server:
+    with Setup(ROOT, endpoint) as server:
+        if project:
+            server.start(project)
         url = server.origin + '/#' + server.token
         print('Private setup link (expires in 15 minutes). Open on this computer and keep it private.\n' + url,
               flush=True)
