@@ -169,6 +169,11 @@ main #runs.gallery{grid-template-columns:repeat(4,minmax(0,1fr))}
 main #runs.gallery button{overflow-wrap:anywhere;border:0}
 @media(max-width:640px){main #runs.gallery{grid-template-columns:repeat(2,minmax(0,1fr))}}
 
+#client-panel { margin-block: 12px; line-height: 1.5; }
+#client-panel summary { cursor: pointer; font-weight: 600; }
+#client-panel p { margin: 10px 0; max-width: 76ch; }
+#client-panel code { overflow-wrap: anywhere; }
+#client-panel .interactive-frame { width: 100%; border: 0; border-radius: 12px; margin-top: 8px; }
 #agent-target, #agent-choice, #step-fields { min-width: 0; }
 #agent-target select, #agent-choice select, #step-fields select { width: 100%; max-width: 100%; }
 #step-fields { padding: 0; border: 0; }
