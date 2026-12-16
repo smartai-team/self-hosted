@@ -253,10 +253,19 @@ import {TasksIcon} from "./components/TasksIcon"
 import {ImagineCreateTitle} from "./components/ImagineCreateTitle"
 if(path==="/imagine")mount("creation-title",<ImagineCreateTitle active mode="image"/>)
 
-type Step={name:string,agent:string,instructions:string}
+type Step={name:string,agent:string,instructions:string,agentModel?:string}
+type AgentOptions={models:{id:string,label:string}[],agents:(Step & {id:string})[]}
 function StepEditor(){
  const blank=()=>({name:"",agent:"",instructions:""})
  const [steps,replace]=useState<Step[]>([blank()])
+ const readOptions=():AgentOptions=>(window as any).satAgentOptions||{models:[],agents:[]}
+ const [options,setOptions]=useState(readOptions)
+ useEffect(()=>{
+   const load=()=>setOptions(readOptions())
+   window.addEventListener("sat:agent-options",load)
+   load()
+   return ()=>window.removeEventListener("sat:agent-options",load)
+ },[])
  const [active,select]=useState(0)
  function change(next:Step[],index:number){
   replace(next);select(index)
@@ -266,7 +275,7 @@ function StepEditor(){
  useEffect(()=>{
   const load=(e:Event)=>change((e as CustomEvent).detail??[blank()],0)
   const initial=(document.getElementById("steps-json") as HTMLInputElement).value
-  if(initial)change(JSON.parse(initial),0)
+  if(initial&&JSON.parse(initial).length)change(JSON.parse(initial),0)
   window.addEventListener("sat:steps",load)
   return ()=>window.removeEventListener("sat:steps",load)
  },[])
@@ -291,10 +300,24 @@ function StepEditor(){
   </div>
   <label>Step name<input required maxLength={64} {...field("name")}/></label>
   <label>Agent role<input required maxLength={64} pattern={"[a-z0-9][a-z0-9_\\-]*"} placeholder="researcher" {...field("agent")}/></label>
+  {options.agents.length>0&&<label>Copy a saved agent’s role and model
+   <select value="" onChange={e=>{
+    const choice=options.agents.find(a=>a.id===e.target.value)
+    if(choice)change(steps.map((s,i)=>i===active?{...s,agent:choice.agent,agentModel:choice.agentModel}:s),active)
+   }}><option value="">Choose an agent…</option>{options.agents.map(a=><option key={a.id} value={a.id}>{a.name} · {a.agentModel||"Workspace default"}</option>)}</select>
+  </label>}
+  <label>Provider and model
+   <select id="step-model" aria-describedby="step-model-note" value={step.agentModel||""} onChange={e=>change(steps.map((s,i)=>i===active?{...s,agentModel:e.target.value||undefined}:s),active)}>
+    <option value="">Workspace default</option>
+    {step.agentModel&&!options.models.some(m=>m.id===step.agentModel)&&<option value={step.agentModel}>{step.agentModel} · unavailable</option>}
+    {options.models.map(m=><option key={m.id} value={m.id}>{m.label}</option>)}
+   </select>
+  </label>
+  <small id="step-model-note">Selected models use Lightweight. Providers may receive the brief, instructions and previous results. Factory intake and review use the workspace default. API usage is billed separately.</small>
   <label>Step instructions<textarea required rows={4} maxLength={2500} {...field("instructions")}/></label>
  </div>
 }
-if(["/factories","/workflows"].includes(path)) mount("steps",<StepEditor/>)
+if(["/factories","/workflows","/automations","/operations"].includes(path)) mount("steps",<StepEditor/>)
 
 type Integration={id:string,title:string,category:string,status:"configured"|"connected"|"authorize"|"setup"}
 function Connectors(){

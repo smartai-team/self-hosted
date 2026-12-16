@@ -37,11 +37,23 @@ async function identity(send, token, client, nonce, refresh=false) {
   check(!rest.length && alg === "RS256" && kid);
   const {keys} = await (await checked(send,issuer+"/.well-known/jwks.json")).json();
   const jwk = keys.find(k=>k.kid===kid && k.kty==="RSA" && (!k.use || k.use==="sig"));
-  check(jwk && verify("RSA-SHA256", Buffer.from(header+"."+payload),
+  function validate(stage,valid) {
+    if(!valid) console.warn(JSON.stringify({event:"plan_identity_rejected",stage,refresh}));
+    check(valid);
+  }
+  validate("signature",jwk && verify("RSA-SHA256", Buffer.from(header+"."+payload),
     createPublicKey({key:jwk,format:"jwk"}),Buffer.from(signature,"base64url")));
   const c = decode(payload);
-  check(c.iss===issuer && c.aud===client && typeof c.exp==="number" && c.exp>Date.now()/1000 &&
-    (c.nonce===nonce || (refresh && c.nonce===undefined)) && typeof c.sub==="string" && c.sub);
+  validate("issuer",c.iss===issuer);
+  // OIDC allows a single audience to be encoded as a string or an array.
+  // This client does not trust any other audience.
+  const audiences=Array.isArray(c.aud)?c.aud:[c.aud];
+  validate("audience",audiences.length===1 && audiences[0]===client);
+  validate("authorized_party",c.azp===undefined || c.azp===client);
+  validate("expiration",Number.isFinite(c.exp) && c.exp>Date.now()/1000);
+  validate("nonce",c.nonce===nonce || (refresh && c.nonce===undefined));
+  validate("subject",typeof c.sub==="string" && c.sub);
+  console.info(JSON.stringify({event:"plan_identity_verified",refresh,audienceList:Array.isArray(c.aud)}));
   return c.sub;
 }
 
@@ -124,17 +136,34 @@ export function chatGPT(db, secret, send=fetch) {
           save({host:account.host,issued:client});
         throw error;
       }
-      const sub=await identity(send,tokens.id,client,p.nonce);
-      check(!account.sub || account.sub===sub);
-      const response=await checked(send,resource+"/models",{headers:{Authorization:"Bearer "+tokens.access}});
-      const {models}=await response.json();
-      const catalog=models.filter(m=>m.visibility==="list" && typeof m.slug==="string" && /^[a-zA-Z0-9._-]{1,110}$/.test(m.slug))
-        .map(m=>({id:"chatgpt/"+m.slug,label:m.display_name||m.slug,configured:true}));
-      check(catalog.length);
-      const first=!account.client;
-      save({host:account.host,client,sub,nonce:p.nonce,tokens,catalog});
-      return first;
+      try {
+        const sub=await identity(send,tokens.id,client,p.nonce);
+        check(!account.sub || account.sub===sub);
+        const response=await checked(send,resource+"/models",{headers:{Authorization:"Bearer "+tokens.access}});
+        const {models}=await response.json();
+        const catalog=models.filter(m=>m.visibility==="list" && typeof m.slug==="string" && /^[a-zA-Z0-9._-]{1,110}$/.test(m.slug))
+          .map(m=>({id:"chatgpt/"+m.slug,label:m.display_name||m.slug,configured:true}));
+        check(catalog.length);
+        const first=!account.client;
+        save({host:account.host,client,sub,nonce:p.nonce,tokens,catalog});
+        return first;
+      } catch(error) {
+        // A new installation cannot use a grant that failed validation.
+        // Never revoke an active account because a reconnect failed.
+        if(!account.tokens) await revoke(client,tokens.refresh);
+        throw error;
+      }
     });
+  }
+  async function revoke(client,token) {
+    try {
+      await checked(send,issuer+"/api/accounts/oauth/revoke",{method:"POST",
+        body:new URLSearchParams({token,token_type_hint:"refresh_token",client_id:client})});
+      return true;
+    } catch {
+      console.warn(JSON.stringify({event:"plan_revocation_unconfirmed"}));
+      return false;
+    }
   }
   function disconnect() {
     return exclusive(async()=>{
@@ -142,11 +171,7 @@ export function chatGPT(db, secret, send=fetch) {
       const {tokens,host,sub,client}=account;
       save({host,sub,client});
       if(!tokens) return false;
-      try {
-        await checked(send,issuer+"/api/accounts/oauth/revoke",{method:"POST",
-          body:new URLSearchParams({token:tokens.refresh,token_type_hint:"refresh_token",client_id:client})});
-        return true;
-      } catch {return false}
+      return revoke(client,tokens.refresh);
     });
   }
   async function run(request,signal,expectedSession) {

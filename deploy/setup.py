@@ -34,7 +34,7 @@ PLAN = 'chatgpt/plan'
 HERMES = {'openai': 'openai-api', 'google': 'gemini', 'moonshot': 'kimi-coding'}
 
 
-def save_credentials(folder, password, key, model_id):
+def save_credentials(folder, password, key, model_id, extras=None):
     provider = model_id.split('/', 1)[0]
     salt = secrets.token_bytes(16)
     result = hashlib.scrypt(password.encode(), salt=salt, n=32768, r=8, p=3,
@@ -63,6 +63,10 @@ def save_credentials(folder, password, key, model_id):
             SAT_HERMES_MODEL=model_id.split('/', 1)[1],
             OPENCLAW_GATEWAY_TOKEN=secrets.token_hex(32), HERMES_API_KEY=secrets.token_hex(32),
         )
+    for secondary, credential in (extras or {}).items():
+        if secondary==provider or not providers.valid_key(secondary,credential):
+            raise ValueError('Invalid secondary provider')
+        settings['SAT_AGENT_'+providers.PROVIDERS[secondary].setting]=credential
     # Publish the complete private file without ever replacing a prior install or symlink.
     with tempfile.NamedTemporaryFile(mode='w', dir=folder, prefix='.env.') as f:
         for name, value in settings.items():
@@ -240,11 +244,13 @@ class Request(BaseHTTPRequestHandler):
             return self.reply(403)
         if self.path == '/status':
             return self.reply(200, json.dumps({'state': s.state, 'claude': bool(s.claude), 'model': s.model, 'providers': providers.options() if s.state == 'new' else []}).encode())
-        if self.path == '/claude':
+        if self.path in ('/claude','/interactive'):
+            if self.path == '/interactive' and s.state != 'ready':
+                return self.reply(409)
             if (not s.claude or s.state not in ('new', 'ready') or self.headers.get('Transfer-Encoding')
                     or self.headers.get_all('Content-Length') != ['2'] or self.rfile.read(2) != b'{}'):
                 return self.reply(409)
-            s.state = 'companion'
+            s.state = 'companion' if self.path=='/claude' else 'interactive'
             return self.reply(202, b'{}')
         if self.path == '/retry' and s.state == 'failed':
             s.start(s.project)
@@ -253,11 +259,16 @@ class Request(BaseHTTPRequestHandler):
             return self.reply(409)
         if (self.headers.get('Transfer-Encoding') or len(self.headers.get_all('Content-Length', [])) != 1
                 or not re.fullmatch(r'[0-9]{1,4}', self.headers['Content-Length'])
-                or int(self.headers['Content-Length']) > 4096):
+                or int(self.headers['Content-Length']) > 6144):
             return self.reply(400)
         try:
             data = json.loads(self.rfile.read(int(self.headers['Content-Length'])))
             password, key, model = data['password'], data['key'], data['model']
+            extra = data.get('extra', {})
+            if (not isinstance(extra,dict) or not isinstance(model,str) or
+                    any(p not in providers.PROVIDERS or p==model.split('/')[0] or not providers.valid_key(p,k)
+                        for p,k in extra.items()) or len(set(extra.values()))!=len(extra) or key in extra.values()):
+                return self.reply(400)
             if (not isinstance(password, str) or not 12 <= len(password) <= 128
                     or password.strip() != password or not password.isprintable()
                     or not (model == PLAN and key == '' or
@@ -268,10 +279,17 @@ class Request(BaseHTTPRequestHandler):
         error = None if model == PLAN else check_key(key, model)
         if error:
             return self.reply(422, json.dumps({'error': error}).encode())
+        for secondary, credential in extra.items():
+            if time.monotonic() >= s.deadline:
+                return self.reply(403)
+            selected=next(m for m in providers.MODELS if m.startswith(secondary+'/'))
+            error=check_key(credential,selected)
+            if error:
+                return self.reply(422,json.dumps({'error':error,'provider':secondary}).encode())
         if time.monotonic() >= s.deadline:
             return self.reply(403)
         try:
-            project = save_credentials(s.folder, password, key, model)
+            project = save_credentials(s.folder, password, key, model, extra)
             s.model = model
             s.compose = FULL
         except FileExistsError:
@@ -282,11 +300,20 @@ class Request(BaseHTTPRequestHandler):
         self.reply(202, b'{}')
 
 
+def open_panel(folder, executable):
+    spec = importlib.util.spec_from_file_location('local_panel', ROOT / 'deploy/interactive.py')
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module.run(lambda: launch_claude(folder, executable))
+
+
 def main():
-    if sys.argv[1:] == ['--claude']:
+    if sys.argv[1:] in (['--claude'], ['--claude-chat']):
         executable = claude_client(ROOT)
         if not executable:
             sys.exit('Install Claude Code and run this command in your terminal.')
+        if sys.argv[1:] == ['--claude-chat']:
+            return open_panel(ROOT,executable)
         return launch_claude(ROOT, executable)
     path = ROOT / '.env'
     project = None
@@ -332,10 +359,12 @@ def main():
               flush=True)
         # A text-mode browser can block the request loop until it exits.
         threading.Thread(target=webbrowser.open, args=(url,), daemon=True).start()
-        while time.monotonic() < server.deadline and server.state != 'companion':
+        while time.monotonic() < server.deadline and server.state not in ('companion','interactive'):
             server.handle_request()
         if server.state == 'new':
             sys.exit('Setup link expired. Run python3 -I deploy/setup.py to try again.')
+    if server.state == 'interactive':
+        return open_panel(ROOT,server.claude)
     if server.state == 'companion':
         launch_claude(ROOT, server.claude)
 

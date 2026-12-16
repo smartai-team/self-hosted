@@ -17,7 +17,7 @@ export function fakeProvider(state) {
         }
         if(state.expired)return Response.json({error:"invalid_grant"},{status:400});
         const data=encode({kid:"key",alg:"RS256"})+"."+encode({
-          iss:"https://auth.openai.com",aud:"issued",sub:state.sub,exp:Date.now()/1000+300,
+          iss:"https://auth.openai.com",aud:state.aud??"issued",azp:state.azp,sub:state.sub,exp:Date.now()/1000+300,
           nonce:(!fresh && state.omitNonce)?undefined:state.badNonce?"bad":state.params.get("nonce")});
         const signature=sign("RSA-SHA256",Buffer.from(data),privateKey).toString("base64url");
         return Response.json({

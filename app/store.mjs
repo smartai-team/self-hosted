@@ -120,7 +120,7 @@ export function openWorkspace(dir, initialModel = null) {
       if (source?.feature !== "delegation" || source.status !== "running" || source.operation?.agent !== role)
         throw Error("PARENT_RUN_INACTIVE");
       db.prepare("INSERT INTO runs(id,feature,prompt,runtime,revision,status,operation,modelId) VALUES(?,'agent',?,?,?,'running',?,?)")
-        .run(id, brief, source.runtime, source.revision, JSON.stringify({ parent, role }),source.modelId);
+        .run(id, brief, source.operation.agentModel ? "lightweight" : source.runtime, source.revision, JSON.stringify({ parent, role }),source.operation.agentModel ?? source.modelId);
       db.prepare("INSERT INTO child_runs VALUES(?,?,?)").run(parent, "agent", id);
       db.exec("COMMIT");
       return get(id);

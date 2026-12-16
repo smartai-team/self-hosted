@@ -21,7 +21,7 @@ import {
 } from "../dist/runtime/engines.js";
 import { openWorkspace } from "./store.mjs";
 import { acceptsSmsRelay, connectorNames } from "./integrations.mjs";
-import { workspaceOperations } from "./operations.mjs";
+import { assignedModels, operationSchema, workspaceOperations } from "./operations.mjs";
 import { buildBase, buildPage, buildHistory, previewPage, revision } from "./build.mjs";
 import { execute } from "./actions.mjs";
 
@@ -80,6 +80,17 @@ export function startWorkspace(env = process.env) {
   };
   const gateways=planGateways(plan,env,countTokens);
   const router = createRuntimeRouter(env, fetch, countTokens, plan, gateways);
+  // API credentials are offered only as explicit, owner-saved assignments.
+  // Plan connection failures must never select an API key automatically.
+  const agentEnv={...env};
+  for(const key of ["OPENAI","ANTHROPIC","GEMINI","XAI","MOONSHOT","ZAI","OPENROUTER"]){
+    const field=key+"_API_KEY";
+    if(env["SAT_AGENT_"+field])agentEnv[field]=env["SAT_AGENT_"+field];
+  }
+  const apiAgents = createRuntimeRouter(agentEnv,fetch,countTokens);
+  const choices = () => [...(plan?.models()??[]),...availableModels(agentEnv).models.filter(m=>m.configured)]
+    .map(m=>({id:m.id,label:m.id.startsWith("chatgpt/")?"ChatGPT plan · "+(m.label||m.id):m.id+" · API key"}));
+  const available = def=>assignedModels(def).every(id=>id===undefined||choices().some(m=>m.id===id));
   const computers = computerSessions({ ...router, selectedModel:()=>{
     const state=workspace.settings();
     if((plan||state.runtime==="lightweight")&&state.modelId)return state.modelId;
@@ -133,7 +144,7 @@ export function startWorkspace(env = process.env) {
       controller.signal,
       startChild,
       computers,
-      {recall,project:projectAccess,packages:env.SAT_MODULE_LIBRARY},
+      {recall,project:projectAccess,packages:env.SAT_MODULE_LIBRARY,apiAgents,available},
     )
       .then(({ text, image }) => {
         const saved=workspace.db
@@ -182,9 +193,10 @@ export function startWorkspace(env = process.env) {
     res.setHeader("Cache-Control", "no-store");
     res.setHeader("X-Content-Type-Options", "nosniff");
     res.setHeader("Referrer-Policy", "no-referrer");
+    const localPanel = req.headers.host==="127.0.0.1:"+server.address()?.port && req.url?.split("?")[0]==="/chat";
     res.setHeader(
       "Content-Security-Policy",
-      "default-src 'none'; script-src 'self'; style-src 'self'; connect-src 'self'; img-src 'self' data:; font-src 'self'; frame-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'",
+      "default-src 'none'; script-src 'self'; style-src 'self'; connect-src 'self'; img-src 'self' data:; font-src 'self'; frame-src 'self'"+(localPanel?" http://127.0.0.1:3781":"")+"; frame-ancestors 'none'; base-uri 'none'; form-action 'none'",
     );
     try {
       const path = new URL(req.url, "http://localhost").pathname;
@@ -275,7 +287,7 @@ export function startWorkspace(env = process.env) {
         return rows.map(row=>row.kind==="delegation"?agents[index++]:row);
       }
       if (req.method === "GET" && path === "/api/operations")
-        return reply(200, { activeDelegations: workspace.db.prepare(`
+        return reply(200, { agentModels:choices(), activeDelegations: workspace.db.prepare(`
           SELECT parent.id, json_extract(parent.operation,'$.name') AS name, json_extract(child.operation,'$.role') AS role
           FROM runs child JOIN runs parent ON parent.id=json_extract(child.operation,'$.parent')
           WHERE child.feature='agent' AND child.status='running' AND parent.status='running' AND parent.feature='delegation'
@@ -294,7 +306,7 @@ export function startWorkspace(env = process.env) {
         const builds = feature === "build";
         const runs = workspace.db
           .prepare(
-            "SELECT id,feature,runtime,prompt,status,error FROM runs " +
+            "SELECT id,feature,runtime,prompt,status,error,json_extract(operation,'$.agentModel') AS agentModel FROM runs " +
               (feature === "imagine" ? "WHERE feature='imagine' ORDER BY rowid DESC" :
                 (builds ? "WHERE feature='build' " : "") + "ORDER BY rowid DESC LIMIT 50"),
           )
@@ -481,7 +493,9 @@ export function startWorkspace(env = process.env) {
           if (path.endsWith("/save") || path.endsWith("/delete")) {
             if (!Number.isSafeInteger(body.revision) || body.revision < 0) return reply(400, { error: "INVALID_REVISION" });
             if (path.endsWith("/delete")) { operations.remove(body.id, body.revision); return reply(200, { ok: true }); }
-            return reply(200, operations.save(body.id, body.revision, body.value));
+            const def=operationSchema.parse(body.value);
+            if(!available(def))return reply(409,{error:"AGENT_MODEL_UNAVAILABLE"});
+            return reply(200, operations.save(body.id, body.revision, def));
           }
           if (!uuid.test(body.operation) || typeof body.brief !== "string" || !body.brief.trim() || body.brief.length > 6000)
             return reply(400, { error: "INVALID_BRIEF" });
@@ -498,6 +512,8 @@ export function startWorkspace(env = process.env) {
           }
           const def = operations.get(body.operation);
           if (!operations.runnable(def)) return reply(404, { error: "OPERATION_UNAVAILABLE" });
+          if(body.revision!==undefined&&body.revision!==def.revision)return reply(409,{error:"AGENT_CHANGED_RELOAD"});
+          if(!available(def))return reply(409,{error:"AGENT_MODEL_UNAVAILABLE"});
           if (pending.size >= 8) return reply(429, { error: "WORKSPACE_BUSY" });
           const { run } = workspace.admit(body.id, def.kind, body.brief, def);
           if (!run) return reply(409, { error: "SELECT_RUNTIME_FIRST" });
@@ -505,7 +521,7 @@ export function startWorkspace(env = process.env) {
           return reply(202, run);
         } catch (e) {
           if (e.name === "ZodError") return reply(400, { error: "INVALID_DEFINITION" });
-          if (["KIND_CHANGED", "REVISION_CHANGED", "OPERATION_UNAVAILABLE", "INVALID_INTERVAL", "REQUEST_ID_IN_USE"].includes(e.message))
+          if (["STOP_SCHEDULE_BEFORE_MODEL_CHANGE", "KIND_CHANGED", "REVISION_CHANGED", "OPERATION_UNAVAILABLE", "INVALID_INTERVAL", "REQUEST_ID_IN_USE"].includes(e.message))
             return reply(409, { error: e.message });
           throw e;
         }

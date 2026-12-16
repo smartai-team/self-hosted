@@ -30,11 +30,29 @@ Eligible requests, including agent and scheduled work, can consume your plan or 
 
 This flow requires the local 127.0.0.1 URL and cookies. The workspace saves encrypted session data in its database. Protect the installation key in the private `.env` separately from volume backups. Keep the original key when restoring on the same host. Never share a configured volume or clone an account registration onto another host. Do not paste subscription credentials into an API key field. Use the official client for [Claude Code subscriptions](https://code.claude.com/docs/en/legal-and-compliance).
 
+### Agent providers
+
+When creating a new installation, expand **Connect more providers for agents**. Paste each additional key only in its own field. Setup checks one catalog model per additional provider (OpenRouter checks the key). Other models may require different permissions. For an existing full Compose installation, add the appropriate variables to your private `.env` and recreate the workspace service. The agent-only variables are `SAT_AGENT_OPENAI_API_KEY`, `SAT_AGENT_ANTHROPIC_API_KEY`, `SAT_AGENT_GEMINI_API_KEY`, `SAT_AGENT_MOONSHOT_API_KEY`, `SAT_AGENT_XAI_API_KEY`, `SAT_AGENT_ZAI_API_KEY` and `SAT_AGENT_OPENROUTER_API_KEY`. These keys stay in the workspace service. They take precedence for explicitly assigned agents from that provider. Choose ChatGPT plan as the primary connection if you want to use both a subscription and additional API providers.
+
+1. In **Agents**, create a role and select **Provider and model**. A specific selection runs through Lightweight and replies directly. Workspace default preserves the existing handoff to the main agent.
+2. In **Chat**, use **Chat with** to send a fresh brief to a saved agent. Main chat memory and edit permissions do not carry over.
+3. In **Workflows** or **Factories**, copy a saved role and model or select a model per step. Enter instructions for each step. A copy is independent of future edits to the agent. The workspace default handles Factory intake and evaluation.
+
+Review choices before sharing sensitive data. The selected providers may receive the brief, instructions, shared guidance, tool results and prior steps. Each key can incur charges, including on scheduled runs. Stop a schedule before changing its provider assignments. Removing a key blocks the affected work. Disconnecting a plan stops plan requests, while independently authorized API keys remain active.
+
+### Interactive client
+
+Use **Start interactive session in Chat** from the completed installer, or run `python3 -I deploy/setup.py --claude-chat` in the checkout on your Mac or Linux computer. Start from a trusted private directory. Use the official installed Claude Code client and sign in directly with Anthropic. The helper fetches a pinned, hash-checked copy of [xterm.js](https://github.com/xtermjs/xterm.js/tree/5.5.0) from npm into memory for display.
+
+Open [Chat](http://127.0.0.1:3780/chat) on the same computer. Expand **Interactive client**, open the panel and select **Pair**. Enter the code shown inside your own panel into the Terminal window you just started. Only approve sessions you initiated. If your installation uses another local port, set `SAT_PORT` to that port when running the command. Keep local port 3781 free. Never publish or tunnel the panel.
+
+Pairing grants that browser interactive access with your local user permissions, including tools, local files and any commands you permit in the client. Review the client's current permission mode. The client runs in `workspace/` and is not sandboxed to that folder. Type directly in the client. SAT does not record the terminal transcript, read your subscription tokens or automate requests using your account. The official client may retain its own history. Use a shared file for a handoff. Choose **End session** or press Control-C in the launcher terminal when finished. The helper ends after a disconnect or idle timeout.
+
 ### Claude Code in Terminal
 
 [Install Claude Code](https://code.claude.com/docs/en/setup) on this computer. To use SAT too, finish the browser installation before you open Claude Code. Expand **Use a Claude Code subscription** and choose **Open Claude Code in Terminal**. This closes the installer and discards any unsaved setup entries. Opening Claude Code alone does not create a workspace. You can also run `python3 -I deploy/setup.py --claude` later in the installation directory.
 
-Sign in and give instructions directly in the interactive client. Only launch it in a directory you trust. The client runs under your local user account and handles its own permissions. SAT passes no prompt or subscription token. Ask Claude Code to save a file such as `brief.md` in its starting folder, then use `/file brief.md` in SAT Chat. Keep the checkout inside a private parent directory. Setup creates a new `workspace/` directory with mode 0755 so the container can traverse its read-only mount. It preserves existing directory permissions. On Linux, make sure the installer user can write there and the container user can read the specific files you share. Files shared with an agent can be sent to that agent’s provider. For Claude replies inside SAT, choose Anthropic with a separately billed API key during installation.
+Sign in and give instructions directly in the interactive client. Only launch it in a directory you trust. The client runs under your local user account and handles its own permissions. SAT passes no prompt or subscription token. Ask Claude Code to save a file such as `brief.md` in its starting folder, then use `/file brief.md` in SAT Chat. Keep the checkout inside a private parent directory. Setup creates a new `workspace/` directory with mode 0755 so the container can traverse its read-only mount. It preserves existing directory permissions. On Linux, make sure the installer user can write there and the container user can read the specific files you share. Files shared with an agent can be sent to that agent’s provider. For automated work, choose Anthropic with a separately billed API key during installation.
 
 ### Manual or remote installation
 

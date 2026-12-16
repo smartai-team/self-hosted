@@ -214,7 +214,7 @@ function showRuns() {
       " · " +
       (run.feature === "imagine"
         ? "Image provider"
-        : runtimeName(run.runtime)) +
+        : run.agentModel||runtimeName(run.runtime)) +
       " · " +
       run.status +
       " · " +
@@ -279,6 +279,11 @@ async function show(id) {
   const title = document.createElement("h2");
   title.textContent = run.prompt;
   box.append(title);
+  if(run.operation?.agentModel){
+    const model=document.createElement("small");
+    model.textContent=run.operation.name+" · "+run.operation.agentModel+" · Lightweight";
+    box.append(model);
+  }
   box.scrollIntoView({block:"nearest"});
   if (run.feature === "build") {
     showBuild(box, run, state, api, (next) => {
@@ -378,9 +383,32 @@ $("runtime-form").onsubmit = async (event) => {
     $("save").disabled = false;
   }
 };
+let agentRequest;
+async function loadAgents(){
+  if(route!=="chat")return;
+  const data=await api("/api/operations");
+  const picker=$("agent-picker");
+  for(const row of data.entries.filter(r=>r.kind==="delegation")){
+    const model=data.agentModels.find(m=>m.id===row.agentModel);
+    const option=new Option(row.name+" · "+(row.agentModel?model?.label||"Model unavailable":"Workspace default"),row.id);
+    option.disabled=Boolean(row.agentModel&&!model);
+    option.dataset.revision=String(row.revision);
+    option.dataset.model=row.agentModel||"";
+    picker.add(option);
+  }
+  picker.onchange=updateActionControl;
+  updateActionControl();
+}
 function updateActionControl() {
-  const eligible =
-    $("feature").value === "chat";
+  const chat=$("feature").value==="chat";
+  const picker=$("agent-picker");
+  $("agent-target").hidden=!chat||picker.options.length===1;
+  const custom=chat&&picker.value;
+  const chosen=picker.selectedOptions[0]?.dataset.model;
+  $("agent-hint").textContent=!custom?"":chosen?"This agent replies directly using Lightweight. Each message starts a new brief.":"The delegate and main agent both use your workspace selection.";
+  $("plan-badge").hidden=!state?.plan?.connected||Boolean(custom&&chosen&&!chosen.startsWith("chatgpt/"));
+  $("active").hidden=Boolean(custom);
+  const eligible = chat&&!custom;
   $("memory-panel").hidden=!eligible||state?.runtime!=="lightweight"||!state?.modelId;
   $("action-permission").hidden = !eligible;
   $("project-permission").hidden=!eligible && $("feature").value!=="build";
@@ -389,6 +417,20 @@ function updateActionControl() {
 }
 
 const route = location.pathname.slice(1);
+if(route==="chat"&&location.protocol==="http:"&&location.hostname==="127.0.0.1"&&window.top===window){
+  $("client-panel").hidden=false;
+  $("attach-client").onclick=async()=>{
+    const frame=document.createElement("iframe");
+    frame.title="Local interactive client";
+    frame.setAttribute("sandbox","allow-scripts allow-same-origin");
+    frame.src="http://127.0.0.1:3781/";
+    frame.className="interactive-frame";
+    frame.height="540";
+    if($("client-screen").childElementCount && !await window.satConfirm("Opening another panel closes your current session. Continue?"))return;
+    $("client-screen").replaceChildren(frame);
+    $("client-status").textContent="If Pair does not appear, check Terminal and open the client again.";
+  };
+}
 $("composer-tab").onclick = () => { showHistory = false; showRuns(); };
 $("history-tab").onclick = () => { showHistory = true; showRuns(); };
 const selected = ["chat","build","imagine","factory"].includes(route) ? route : "chat";
@@ -412,6 +454,23 @@ $("run-form").onsubmit = async (event) => {
     prompt = $("prompt").value.trim();
   const allowActions =
     !$("action-permission").hidden && $("allow-actions").checked;
+  const agent=$("agent-picker").selectedOptions[0];
+  if(feature==="chat"&&agent?.value){
+    const revision=Number(agent.dataset.revision);
+    if(!agentRequest||agentRequest.operation!==agent.value||agentRequest.brief!==prompt||agentRequest.revision!==revision)
+      agentRequest={id:crypto.randomUUID(),operation:agent.value,revision,brief:prompt};
+    $("agent-picker").disabled=true;
+    try{
+      const run=await api("/api/operations/run",agentRequest);
+      agentRequest=null;
+      if($("prompt").value.trim()===prompt)$("prompt").value="";
+      await load();
+      history.pushState(null,"","/chat?run="+run.id);
+      await show(run.id);
+    }catch(error){report(error)}
+    finally{$("agent-picker").disabled=$("submit").disabled=false}
+    return;
+  }
   const allowProject=["chat","build"].includes(feature)&&$("allow-project").checked;
   if (
     !draftRequest || allowProject!==draftRequest.allowProject ||
@@ -436,6 +495,7 @@ $("run-form").onsubmit = async (event) => {
   }
 };
 load()
+  .then(loadAgents)
   .then(() => {
     const id = new URLSearchParams(location.search).get("run");
     if (id && /^[a-f0-9-]{36}$/i.test(id) && !["dashboard","settings"].includes(route))

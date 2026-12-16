@@ -134,3 +134,17 @@ test("a run queued behind reconnect pauses the session whose credit it uses",asy
   await assert.rejects(run(),/USAGE_LIMIT/);
   assert.equal(s.calls,1);
 });
+
+test("accept the sole registered audience in either OIDC shape, reject other recipients",async t=>{
+  const s=fixture(t);
+  for(const aud of [[],["other"],["issued","other"],"other"]){
+    s.aud=aud;
+    await assert.rejects((await s.start()).finish());
+  }
+  s.aud=["issued"];
+  s.azp="other";
+  await assert.rejects((await s.start()).finish());
+  assert.deepEqual(s.plan.models(),[]);
+  s.azp="issued";
+  assert.equal(await (await s.start()).finish(),true);
+});

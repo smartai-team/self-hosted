@@ -82,6 +82,9 @@ try {
   await page.locator("#key").press("Enter");
   await page.getByText(/wasn’t recognized/).waitFor();
   await assert.rejects(readFile(join(dir, ".env")), {code:"ENOENT"});
+  await page.locator("#extra-keys summary").click();
+  assert.equal(await page.locator('[data-provider="google"]').isVisible(),false);
+  await page.locator('[data-provider="anthropic"]').fill("sk-ant-"+randomUUID());
   await page.locator("#key").fill("AIza" + randomUUID());
   await page.locator("#submit").click();
   await page.getByRole("button", {name:"Retry startup"}).click();
@@ -90,6 +93,7 @@ try {
   assert.equal(await link.getAttribute("href"), "http://127.0.0.1:3780/chat#sat-theme=dark");
   const text = await readFile(join(dir, ".env"), "utf8");
   assert.ok(!text.includes(password));
+  assert.ok(text.includes("SAT_AGENT_ANTHROPIC_API_KEY="));
   server = startWorkspace({...parseEnv(text), PORT:"0", SAT_DATA_DIR:dir});
   await once(server,"listening");
   const origin = "http://127.0.0.1:" + server.address().port;

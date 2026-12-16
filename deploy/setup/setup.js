@@ -34,8 +34,20 @@ const messages = {
   limit: "Your provider is limiting requests. Wait a minute and try again.",
   network: "Couldn’t verify the connection. Check your internet connection and try again.",
 };
+const secondary=()=>el("secondary").querySelectorAll("input");
+function clearKeys(){
+  password.value=key.value="";
+  for(const input of secondary())input.value="";
+}
 function configureProviders(items) {
   if (provider.options.length) return;
+  for(const {id,name} of items){
+    const row=document.createElement("label"),input=document.createElement("input");
+    input.type="password";input.autocomplete="off";input.maxLength=480;
+    input.dataset.provider=id;input.placeholder="Optional API key";
+    row.append(name,input);
+    el("secondary").append(row);
+  }
   items = [...items];
   items.splice(1,0,{id:"chatgpt",name:"ChatGPT plan",models:["chatgpt/plan"]});
   provider.replaceChildren(...items.map(item => new Option(item.name, item.id)));
@@ -44,6 +56,11 @@ function configureProviders(items) {
     key.value = "";
     el("error").textContent = "";
     const item = items[provider.selectedIndex];
+    for(const input of secondary()){
+      input.disabled=input.dataset.provider===item.id;
+      input.parentElement.hidden=input.disabled;
+      if(input.disabled)input.value="";
+    }
     model.replaceChildren(...item.models.map(id => new Option(id.slice(item.id.length + 1), id)));
     const plan = item.id === "chatgpt";
     el("key-fields").hidden = plan;
@@ -90,6 +107,7 @@ async function status() {
     el("open-claude").hidden = !claude;
     el("install-claude").hidden = !!claude;
     if (state === "ready") {
+      el("in-chat").hidden=!claude;
       screen("Your workspace is ready", chosen === "chatgpt/plan" ? "Open Chat to sign in with ChatGPT and choose your model." : "Lightweight is set up with " + chosen + ".");
       el("finish").hidden = el("companion").hidden = false;
     } else if (state === "failed") {
@@ -112,11 +130,22 @@ async function status() {
     screen("Connection interrupted", "Reopen the private setup link from Terminal to check the installation. Your settings may already be saved.");
   }
 }
+el("in-chat").onclick = async () => {
+  el("in-chat").disabled = el("open-claude").disabled = true;
+  try {
+    const r=await post("/interactive");
+    if(r.status!==202)throw Error();
+    screen("Pair your session", "Open Chat, choose Interactive client and pair with the Terminal window. This runs with your local permissions.");
+    el("finish").hidden=false;
+  } catch {
+    screen("Check Terminal", "Run python3 -I deploy/setup.py --claude-chat to start the local session.");
+  }
+};
 el("open-claude").onclick = async () => {
   if(el("open-claude").disabled)return;
   el("open-claude").disabled = el("submit").disabled = true;
   const ready = !el("finish").hidden;
-  password.value = key.value = "";
+  clearKeys();
   try {
     const response = await post("/claude");
     if(response.status !== 202)throw Error();
@@ -158,15 +187,21 @@ form.onsubmit = async event => {
   el("submit").textContent = key.disabled ? "Starting…" : "Checking connection…";
   provider.disabled = model.disabled = true;
   password.readOnly = key.readOnly = true;
+  const extra={};
+  for(const input of secondary()){
+    input.readOnly=true;
+    if(!input.disabled&&input.value.trim())extra[input.dataset.provider]=input.value.trim();
+  }
   try {
-    const response = await post("/install", {password:password.value, key:key.disabled ? "" : key.value.trim(), model:model.value});
+    const response = await post("/install", {password:password.value, key:key.disabled ? "" : key.value.trim(), model:model.value,extra});
     if (response.status === 403) return expired();
     if (response.status === 409) return screen("Settings already exist", "Your existing settings were preserved. Open the workspace from your original installation.");
     if (response.ok) {
-      password.value = key.value = "";
+      clearKeys();
       return status();
     }
-    error.textContent = response.status === 422 ? messages[(await response.json()).error]
+    const failure=response.status===422 ? await response.json() : null;
+    error.textContent = failure ? (failure.provider?failure.provider+" · ":"")+messages[failure.error]
       : response.status === 400 ? "Check the selected provider, API key and password."
       : "Couldn’t save settings. Check write permissions for the installation folder.";
   } catch {
@@ -175,6 +210,7 @@ form.onsubmit = async event => {
     provider.disabled = false;
     model.disabled = key.disabled;
     password.readOnly = key.readOnly = false;
+    for(const input of secondary())input.readOnly=false;
     el("open-claude").disabled = el("submit").disabled = false;
     el("submit").textContent = key.disabled ? "Start workspace" : "Test connection and start";
   }

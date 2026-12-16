@@ -30,9 +30,13 @@
           ><span id="body-title">Description</span
           ><textarea id="body" rows="4"></textarea>
         </label>
-        <input id="steps-json" type="hidden"/><div id="steps"></div><label id="slug-label" hidden
+        <input id="steps-json" type="hidden"/><fieldset id="step-fields" hidden disabled><div id="steps"></div></fieldset><label id="slug-label" hidden
           ><span id="slug-title"></span><input id="slug" maxlength="64"
         /></label>
+        <label id="agent-choice" hidden>Provider and model
+          <select id="agent-model"><option value="">Workspace default</option></select>
+          <small>A selected model runs on Lightweight and answers directly. API keys are billed separately. Scheduled runs use the same selection.</small>
+        </label>
         <label id="state-label"
           >Status<select id="task-state">
             <option value="open">Open</option>

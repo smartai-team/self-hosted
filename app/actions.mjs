@@ -7,6 +7,7 @@ import { factoryResultInstructions } from "../dist/factories/resultInstructions.
 import {
   FactoryDefinitionSchema,
   matchesFactorySchedule,
+  isRequiredFactoryStep,
 } from "../dist/factories/factoryWorkflow.js";
 import { executeFactoryTick } from "../dist/factories/execute.js";
 import { generateOpenAiImage } from "../dist/imagine/openaiImage.js";
@@ -66,9 +67,9 @@ async function runFactory(workspace, run, turn) {
   workspace.db
     .prepare("INSERT INTO factory_state VALUES (?,?)")
     .run(run.id, JSON.stringify({ factory, ticket, receipts: [] }));
-  // All steps in this workspace use the owner's one agent. Ingest and
-  // evaluation need the saved brief too, or they may report missing inputs
-  // that are already in the step instructions.
+  // Route by the immutable step ID, including retries and evaluation passes.
+  // Never select a provider from generated text, a role name or a response.
+  const models=new Map(factory.steps.map((s,i)=>[s.id,run.operation?.steps?.[i]?.agentModel]));
   const plan = run.operation?.steps?.length
     ? "\nSaved step instructions for context. Perform only the current step. Values supplied here are available inputs.\n" +
       JSON.stringify(run.operation.steps.map(({name,agent,instructions})=>({name,agent,instructions})))
@@ -108,19 +109,25 @@ async function runFactory(workspace, run, turn) {
     prepareAgentSession: async (agent, session) => {
       if (agent !== "main" || !session) throw Error("SESSION_UNAVAILABLE");
     },
-    runAgent: async ({ agentId, sessionKey, prompt, signal }) => {
+    runAgent: async ({ agentId, sessionKey, stepKey, prompt, signal }) => {
+      const stepId=stepKey.split(":").at(-2);
+      if(!models.has(stepId)&&!isRequiredFactoryStep(stepId))throw Error("FACTORY_STEP_UNAVAILABLE");
+      const assignedModel=models.get(stepId);
+      const runtime=assignedModel?"lightweight":run.runtime;
       prompt += plan;
-      const history = conversations.get(sessionKey) || [];
+      const historyKey=JSON.stringify([sessionKey,assignedModel]);
+      const history = conversations.get(historyKey) || [];
       const answer = await turn({
+        assignedModel,
         agent: agentId,
         session: sessionKey,
-        prompt:run.runtime==="hermes" ? prompt+"\nReturn a JSON object with outcome, output, approved and a nonempty handoff to the next step. Report a blocker only if the work cannot proceed." : prompt,
+        prompt:runtime==="hermes" ? prompt+"\nReturn a JSON object with outcome, output, approved and a nonempty handoff to the next step. Report a blocker only if the work cannot proceed." : prompt,
         signal,
         factoryResult: true,
         instructions: factoryResultInstructions + " Provide a nonempty handoff for every completed step. Set approved to false unless instructed to approve.",
-        history: run.runtime === "lightweight" ? history : undefined,
+        history: runtime === "lightweight" ? history : undefined,
       });
-      conversations.set(sessionKey, [
+      conversations.set(historyKey, [
         ...history,
         { role: "user", content: prompt },
         { role: "assistant", content: answer },
@@ -153,6 +160,7 @@ export async function execute(
 ) {
   if (run.feature === "build" && run.operation?.buildBase)
     return revisePage(workspace, run, router, signal);
+  if(grants.available&&!grants.available(run.operation))throw Error("AGENT_MODEL_UNAVAILABLE");
   // Use the immutable admission record for every step, including Factory handoffs.
   const sat =
     run.feature === "chat" || (run.feature === "build" && grants.project === true) || (run.runtime === "lightweight" && run.feature !== "imagine")
@@ -168,13 +176,15 @@ export async function execute(
       : undefined;
   const sharedGuidance = !sat && ["chat", "build", "factory"].includes(run.feature)
     ? await workspaceFiles(env.SAT_AGENT_WORKSPACE || "./workspace").guidance() : "";
-  const turn = (request) => {
+  const turn = ({assignedModel,...request}) => {
     signal.throwIfAborted();
-    return router.run(run.runtime, {
+    const selected=assignedModel&&!assignedModel.startsWith("chatgpt/")?grants.apiAgents:router;
+    if(!selected)throw Error("AGENT_MODEL_UNAVAILABLE");
+    return selected.run(assignedModel?"lightweight":run.runtime, {
       ...request,
       // A pre-picker workspace used OpenAI. Never switch its old schedule or
       // in-flight chat to another provider just because a key was removed.
-      modelId: run.modelId ?? (run.runtime==="lightweight"?"openai/"+(env.SAT_LIGHTWEIGHT_MODEL||"gpt-4.1-mini").replace(/^openai\//,""):undefined),
+      modelId: assignedModel ?? run.modelId ?? (run.runtime==="lightweight"?"openai/"+(env.SAT_LIGHTWEIGHT_MODEL||"gpt-4.1-mini").replace(/^openai\//,""):undefined),
       ...(sat
         ? {
             toolkit: sat.toolkit,

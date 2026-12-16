@@ -78,6 +78,34 @@ class SetupTests(unittest.TestCase):
             self.assertIn('exec', command.call_args.args[0])
             self.assertIn('workspace', command.call_args.args[0])
 
+    def test_multiple_keys_stay_on_the_workspace_and_reject_duplicate_destinations(self):
+        self.data['extra']={'openai':self.data['key']}
+        self.assertEqual(self.request()[0],400)
+        self.data['extra']={'anthropic':self.data['key']}
+        self.assertEqual(self.request()[0],400)
+        self.data['extra']={'not-a-provider':'x'*30}
+        self.assertEqual(self.request()[0],400)
+        self.check.assert_not_called()
+        self.data['extra']={'anthropic':'sk-ant-'+'a'*34,'google':'AIza'+'b'*32}
+        self.assertEqual(self.request()[0],202)
+        text=self.file.read_text()
+        self.assertEqual(self.check.call_count,3)
+        self.assertIn('SAT_AGENT_ANTHROPIC_API_KEY=',text)
+        self.assertIn('SAT_AGENT_GEMINI_API_KEY=',text)
+        self.assertNotIn('\nANTHROPIC_API_KEY=',text)
+        self.assertIn('SAT_GATEWAY_MODEL=openai/gpt-4.1-mini',text)
+
+    def test_interactive_requires_completed_setup(self):
+        self.server.claude='/test/claude'
+        client=http.client.HTTPConnection(wizard.HOST,self.server.server_port,timeout=3)
+        self.addCleanup(client.close)
+        for state,status in [('new',409),('starting',409),('ready',202),('interactive',409)]:
+            self.server.state=state
+            client.request('POST','/interactive','{}',self.headers)
+            result=client.getresponse()
+            self.assertEqual(result.status,status)
+            result.read()
+
     def test_terminal_only_no_secrets_or_arguments(self):
         env = {'HOME':'/safe', 'SAT_OWNER_TOKEN':'private', 'ANTHROPIC_API_KEY':'private',
                'CLAUDE_CODE_OAUTH_TOKEN':'private', 'OPENAI_API_KEY':'private'}
