@@ -8,6 +8,7 @@ import os
 from pathlib import Path
 import re
 import secrets
+import shutil
 import socket
 import subprocess
 import sys
@@ -43,7 +44,14 @@ def save_credentials(folder, password, key, model_id):
         'SAT_OWNER_TOKEN': f'sat-scrypt-v1.{salt.hex()}.{result.hex()}',
     }
     if model_id == PLAN:
-        settings.update(COMPOSE_FILE=LIGHT, SAT_CHATGPT_SECRET=secrets.token_hex(32))
+        settings.update(
+            SAT_CHATGPT_SECRET=secrets.token_hex(32),
+            SAT_PLAN_CLAW=secrets.token_hex(32), SAT_PLAN_HERMES=secrets.token_hex(32),
+            SAT_GATEWAY_MODEL='sat/owner-plan', SAT_HERMES_CONFIG='hermes-plan.yaml',
+            SAT_CLAW_KEY_NAME='SAT_PLAN_KEY', SAT_HERMES_KEY_NAME='SAT_PLAN_KEY',
+            SAT_HERMES_PROVIDER='custom', SAT_HERMES_MODEL='owner-plan',
+            OPENCLAW_GATEWAY_TOKEN=secrets.token_hex(32), HERMES_API_KEY=secrets.token_hex(32),
+        )
     else:
         setting = providers.PROVIDERS[provider].setting
         settings[setting] = key
@@ -92,11 +100,43 @@ def launch(project, endpoint, compose=FULL):
     return False
 
 
+def claude_client(folder):
+    # No shell, no browser-supplied program, flags, prompts, or credentials.
+    # Resolve only absolute PATH directories outside the installation.
+    if not sys.stdin.isatty() or not sys.stdout.isatty():
+        return None
+    dirs = [p for p in os.get_exec_path() if os.path.isabs(p)]
+    exe = shutil.which("claude", path=os.pathsep.join(dirs)) if dirs else None
+    if not exe or Path(exe).resolve().is_relative_to(folder.resolve()):
+        return None
+    return str(Path(exe).resolve())
+
+
+def launch_claude(folder, executable):
+    shared = folder / 'workspace'
+    if shared.is_symlink():
+        sys.exit('Use a local workspace directory, not a symbolic link.')
+    shared.mkdir(mode=0o700, exist_ok=True)
+    if shared.resolve() != folder.resolve() / 'workspace':
+        sys.exit('Check the local workspace directory.')
+    # Replace this installer with the official interactive client. Authentication,
+    # input, tool approvals and output stay in the terminal and the client.
+    os.chdir(shared)
+    # Keep the interactive terminal and native sign-in. Never forward setup
+    # secrets or environment-based provider credentials into the companion.
+    allow = {"HOME", "PATH", "USER", "LOGNAME", "SHELL", "TERM", "COLORTERM",
+             "TERM_PROGRAM", "LANG", "LC_ALL", "LC_CTYPE", "TMPDIR", "TZ",
+             "XDG_CONFIG_HOME", "XDG_DATA_HOME", "XDG_RUNTIME_DIR", "DISPLAY",
+             "WAYLAND_DISPLAY", "DBUS_SESSION_BUS_ADDRESS", "CLAUDE_CONFIG_DIR"}
+    os.execve(executable, [executable], {k: v for k, v in os.environ.items() if k in allow})
+
+
 class Setup(HTTPServer):
     def __init__(self, folder, endpoint):
         super().__init__((HOST, 0), Request)
         self.origin = f'http://{HOST}:{self.server_port}'
         self.folder = folder
+        self.claude = claude_client(folder)
         self.endpoint = endpoint
         self.project = None
         self.model = None
@@ -169,7 +209,13 @@ class Request(BaseHTTPRequestHandler):
                 self.headers.get('Content-Type') != 'application/json' or time.monotonic() >= s.deadline):
             return self.reply(403)
         if self.path == '/status':
-            return self.reply(200, json.dumps({'state': s.state, 'model': s.model, 'providers': providers.options() if s.state == 'new' else []}).encode())
+            return self.reply(200, json.dumps({'state': s.state, 'claude': bool(s.claude), 'model': s.model, 'providers': providers.options() if s.state == 'new' else []}).encode())
+        if self.path == '/claude':
+            if (not s.claude or s.state not in ('new', 'ready') or self.headers.get('Transfer-Encoding')
+                    or self.headers.get_all('Content-Length') != ['2'] or self.rfile.read(2) != b'{}'):
+                return self.reply(409)
+            s.state = 'companion'
+            return self.reply(202, b'{}')
         if self.path == '/retry' and s.state == 'failed':
             s.start(s.project)
             return self.reply(202, b'{}')
@@ -197,7 +243,7 @@ class Request(BaseHTTPRequestHandler):
         try:
             project = save_credentials(s.folder, password, key, model)
             s.model = model
-            s.compose = LIGHT if model == PLAN else FULL
+            s.compose = FULL
         except FileExistsError:
             return self.reply(409)
         except (ValueError, OSError, AttributeError):
@@ -207,6 +253,11 @@ class Request(BaseHTTPRequestHandler):
 
 
 def main():
+    if sys.argv[1:] == ['--claude']:
+        executable = claude_client(ROOT)
+        if not executable:
+            sys.exit('Install Claude Code and run this command in your terminal.')
+        return launch_claude(ROOT, executable)
     path = ROOT / '.env'
     project = None
     if sys.argv[1:] == ['--resume']:
@@ -251,10 +302,12 @@ def main():
               flush=True)
         # A text-mode browser can block the request loop until it exits.
         threading.Thread(target=webbrowser.open, args=(url,), daemon=True).start()
-        while time.monotonic() < server.deadline:
+        while time.monotonic() < server.deadline and server.state != 'companion':
             server.handle_request()
         if server.state == 'new':
             sys.exit('Setup link expired. Run python3 -I deploy/setup.py to try again.')
+    if server.state == 'companion':
+        launch_claude(ROOT, server.claude)
 
 
 if __name__ == '__main__':

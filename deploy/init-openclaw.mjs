@@ -6,7 +6,17 @@ import { pathToFileURL } from "node:url";
 
 export function initialize(path, template, model, catalog) {
   const next = JSON.parse(readFileSync(template, "utf8"));
-  if (model && model !== next.agents.defaults.model.primary) {
+  if (model === "sat/owner-plan") {
+    // SAT sends a bounded, authorized client tool list. Keep those exact
+    // function names visible through the ChatGPT plan adapter.
+    next.tools.toolSearch = false;
+    next.agents.defaults.model.primary = model;
+    next.models = {mode:"replace", providers:{sat:{
+      baseUrl:"http://workspace:3780/internal/plan/openclaw/v1",
+      apiKey:"${SAT_PLAN_KEY}", api:"openai-completions",
+      models:[{id:"owner-plan", name:"ChatGPT plan"}],
+    }}};
+  } else if (model && model !== next.agents.defaults.model.primary) {
     if (!catalog?.includes(model)) throw Error("Unknown gateway model");
     next.agents.defaults.model.primary = model;
     const [provider, id] = model.split("/");
@@ -58,7 +68,9 @@ if (
   const provider = process.env.SAT_GATEWAY_MODEL?.split("/")[0] || "openai";
   const name = {openai:"OPENAI",google:"GEMINI",anthropic:"ANTHROPIC",moonshot:"MOONSHOT",
     xai:"XAI",zai:"ZAI",openrouter:"OPENROUTER"}[provider];
-  if(!name || !process.env[name+"_API_KEY"]?.trim()) throw Error("Missing gateway API key");
+  if (process.env.SAT_GATEWAY_MODEL==="sat/owner-plan") {
+    if (!/^[a-f0-9]{64}$/.test(process.env.SAT_PLAN_KEY || "")) throw Error("Missing plan connection");
+  } else if(!name || !process.env[name+"_API_KEY"]?.trim()) throw Error("Missing gateway API key");
   const result = initialize(
     process.env.OPENCLAW_CONFIG_PATH,
     "/etc/sat/openclaw.json",

@@ -39,6 +39,11 @@ export function createRuntimeRouter(
   send: typeof fetch = fetch,
   onUsage?: (tokens: number) => void,
   plan?: {models(): {id:string}[]; run(request:object,signal:AbortSignal):Promise<unknown>} | null,
+  gateways?: {
+    enabled(id:RuntimeId):boolean;
+    dispatch(id:RuntimeId,modelId:string,body:object,signal:AbortSignal,
+      send:(body:object)=>Promise<Response>):Promise<Response>;
+  },
 ) {
   const connections = {
     openclaw: { base: env.OPENCLAW_BASE_URL, key: env.OPENCLAW_GATEWAY_TOKEN },
@@ -48,6 +53,7 @@ export function createRuntimeRouter(
 
   function configured(id: RuntimeId) {
     if(id==="lightweight")return plan ? plan.models().length>0 : !!availableModels(env).initial;
+    if(plan && (!gateways?.enabled(id) || !plan.models().length))return false;
     return Boolean(connections[id].base && connections[id].key);
   }
 
@@ -261,14 +267,18 @@ export function createRuntimeRouter(
       } else if(target && target.provider!=="openai"){
         result=await directRound(target,send,requestBody,signal);
       } else {
-        const response=await send(new URL("/v1/responses",base),{
-          method:"POST",headers,redirect:"error",body:JSON.stringify(requestBody),signal
+        const transmit=(body:object)=>send(new URL("/v1/responses",base),{
+          method:"POST",headers,redirect:"error",body:JSON.stringify(body),signal
         });
+        const response=plan && id!=="lightweight"
+          ? await gateways!.dispatch(id,turn.modelId!,requestBody,signal,transmit)
+          : await transmit(requestBody);
         if (!response.ok) throw new Error("RUNTIME_HTTP_" + response.status);
         result=await response.json();
       }
       const usage = result?.usage;
-      if (usage && onUsage) {
+      // Plan gateway callbacks record each provider response once, including tool rounds.
+      if (usage && onUsage && !(plan && id !== "lightweight")) {
         const input = usage.input_tokens ?? usage.prompt_tokens;
         const output = usage.output_tokens ?? usage.completion_tokens;
         const total = usage.total_tokens ?? ([input, output].every(n => Number.isSafeInteger(n) && n >= 0) ? input + output : undefined);

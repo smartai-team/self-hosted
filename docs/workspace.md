@@ -22,11 +22,19 @@ If Docker fails after saving, keep the file and choose **Retry startup**. After 
 
 ### ChatGPT plan
 
-For a fresh installation on this computer, choose **ChatGPT plan**, then **Start workspace**. Open Chat, authenticate as the local owner and choose **Continue with ChatGPT**. Authorize usage on OpenAI’s site, then pick an available model and save. This uses [Sign in with ChatGPT](https://developers.openai.com/siwc/token-sharing-open-source/) directly for Lightweight. It does not import a Codex CLI session or configure OpenClaw, Hermes or Imagine.
+For a fresh installation on this computer, choose **ChatGPT plan**, then **Start workspace**. Open Chat, authenticate as the local owner and choose **Continue with ChatGPT**. Authorize usage on OpenAI’s site, then pick an available model and save. This uses [Sign in with ChatGPT](https://developers.openai.com/siwc/token-sharing-open-source/) for all three runtimes. Lightweight is selected initially. Switch to OpenClaw or Hermes in Settings and save the model you want. There is no Codex CLI session import or image generation through this connection.
+
+The local workspace handles authorization. Each bundled gateway uses its own private connection to the workspace and receives no OpenAI access or refresh token. During a run, the gateway sends model requests, including relevant context and tool results, back to the workspace for forwarding to OpenAI. Disconnecting applies to all three runtimes. Earlier Lightweight-only preview installs retain their original services when resumed. The installer never overwrites an existing `.env`.
 
 Eligible requests, including agent and scheduled work, can consume your plan or credits. [Manage usage](https://chatgpt.com/settings/usage) in ChatGPT. The connection binds to one account per installation. Go to **Settings** to reconnect that same account or disconnect it. Disconnect stops new plan requests. Existing provider work may finish. If remote revocation fails, disconnect the app in ChatGPT settings too.
 
-This flow requires the local 127.0.0.1 URL and cookies. The workspace saves encrypted session data in its database. Protect the installation key in the private `.env` separately from volume backups. Keep the original key when restoring on the same host. Never share a configured volume or clone an account registration onto another host. Do not paste subscription credentials into an API key field. [Claude Code subscriptions](https://code.claude.com/docs/en/legal-and-compliance) use Anthropic’s own sign-in inside Claude Code. Choose Anthropic with an API key for Claude in this workspace.
+This flow requires the local 127.0.0.1 URL and cookies. The workspace saves encrypted session data in its database. Protect the installation key in the private `.env` separately from volume backups. Keep the original key when restoring on the same host. Never share a configured volume or clone an account registration onto another host. Do not paste subscription credentials into an API key field. Use the official client for [Claude Code subscriptions](https://code.claude.com/docs/en/legal-and-compliance).
+
+### Claude Code in Terminal
+
+[Install Claude Code](https://code.claude.com/docs/en/setup) on this computer. To use SAT too, finish the browser installation before you open Claude Code. Expand **Use a Claude Code subscription** and choose **Open Claude Code in Terminal**. This closes the installer and discards any unsaved setup entries. Opening Claude Code alone does not create a workspace. You can also run `python3 -I deploy/setup.py --claude` later in the installation directory.
+
+Sign in and give instructions directly in the interactive client. Only launch it in a directory you trust. The client runs under your local user account and handles its own permissions. SAT passes no prompt or subscription token. Ask Claude Code to save a file such as `brief.md` in its starting folder, then use `/file brief.md` in SAT Chat. Files shared with an agent can be sent to that agent’s provider. For Claude replies inside SAT, choose Anthropic with a separately billed API key during installation.
 
 ### Manual or remote installation
 

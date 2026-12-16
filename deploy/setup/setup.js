@@ -52,7 +52,7 @@ function configureProviders(items) {
     if(plan) {
       model.options[0].text = "Choose after sign-in";
       model.disabled = true;
-      el("runtime-note").textContent = "Lightweight only. Sign in with ChatGPT after opening the workspace. Eligible requests use your plan or credits.";
+      el("runtime-note").textContent = "Sign in once for Lightweight, OpenClaw and Hermes. Eligible requests use your ChatGPT plan or credits.";
       return;
     }
     model.disabled = false;
@@ -67,6 +67,7 @@ function configureProviders(items) {
   provider.onchange();
 }
 function screen(title, intro) {
+  el("companion").hidden = true;
   el("retry").hidden = form.hidden = el("progress").hidden = el("finish").hidden = true;
   el("title").textContent = title;
   el("intro").textContent = intro;
@@ -85,10 +86,12 @@ async function status() {
   try {
     const response = await post("/status");
     if (!response.ok) return expired();
-    const {state, providers, model: chosen} = await response.json();
+    const {state, providers, model: chosen, claude} = await response.json();
+    el("open-claude").hidden = !claude;
+    el("install-claude").hidden = !!claude;
     if (state === "ready") {
       screen("Your workspace is ready", chosen === "chatgpt/plan" ? "Open Chat to sign in with ChatGPT and choose your model." : "Lightweight is set up with " + chosen + ".");
-      el("finish").hidden = false;
+      el("finish").hidden = el("companion").hidden = false;
     } else if (state === "failed") {
       screen("Docker needs attention", "Your settings are saved. Make sure Docker is running and has enough disk space. Retry with the same settings.");
       el("retry").hidden = false;
@@ -102,13 +105,27 @@ async function status() {
     } else {
       el("retry").hidden = true;
       configureProviders(providers);
-      form.hidden = false;
+      form.hidden = el("companion").hidden = false;
       el("submit").disabled = false;
     }
   } catch {
     screen("Connection interrupted", "Reopen the private setup link from Terminal to check the installation. Your settings may already be saved.");
   }
 }
+el("open-claude").onclick = async () => {
+  if(el("open-claude").disabled)return;
+  el("open-claude").disabled = el("submit").disabled = true;
+  const ready = !el("finish").hidden;
+  password.value = key.value = "";
+  try {
+    const response = await post("/claude");
+    if(response.status !== 202)throw Error();
+    screen("Continue in Terminal", "Sign in and work directly in Claude Code. SAT can read files you save in the workspace folder.");
+  } catch {
+    screen("Check Terminal", "If Claude Code did not open, run python3 -I deploy/setup.py --claude in the installation folder.");
+  }
+  if(ready)el("finish").hidden = false;
+};
 el("retry").onclick = async () => {
   el("retry").disabled = true;
   try { await post("/retry"); }
@@ -136,6 +153,7 @@ form.onsubmit = async event => {
     error.textContent = "Paste the full API key for the selected provider.";
     return;
   }
+  el("open-claude").disabled = true;
   el("submit").disabled = true;
   el("submit").textContent = key.disabled ? "Starting…" : "Checking connection…";
   provider.disabled = model.disabled = true;
@@ -157,7 +175,7 @@ form.onsubmit = async event => {
     provider.disabled = false;
     model.disabled = key.disabled;
     password.readOnly = key.readOnly = false;
-    el("submit").disabled = false;
+    el("open-claude").disabled = el("submit").disabled = false;
     el("submit").textContent = key.disabled ? "Start workspace" : "Test connection and start";
   }
 };

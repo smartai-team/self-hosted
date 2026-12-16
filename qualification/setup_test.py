@@ -35,6 +35,39 @@ class SetupTests(unittest.TestCase):
         self.addCleanup(helper.stop)
         return helper.start()
 
+    def test_companion_accepts_one_authenticated_empty_request_only(self):
+        def request(body='{}', **headers):
+            client = http.client.HTTPConnection(wizard.HOST, self.server.server_port, timeout=3)
+            self.addCleanup(client.close)
+            client.request('POST', '/claude', body, self.headers | headers)
+            return client.getresponse().status
+        self.server.claude = None
+        self.assertEqual(request(), 409)
+        self.server.claude = '/test/claude'
+        self.assertEqual(request(**{'X-Setup': 'wrong'}), 403)
+        self.assertEqual(request(Origin='http://elsewhere.test'), 403)
+        self.assertEqual(request('{"args":["--print"]}'), 409)
+        self.server.state = 'installing'
+        self.assertEqual(request(), 409)
+        self.server.state = 'ready'
+        self.assertEqual(request(), 202)
+        self.assertEqual(request(), 409)
+        self.assertFalse(self.file.exists())
+
+    def test_terminal_only_no_secrets_or_arguments(self):
+        env = {'HOME':'/safe', 'SAT_OWNER_TOKEN':'private', 'ANTHROPIC_API_KEY':'private',
+               'CLAUDE_CODE_OAUTH_TOKEN':'private', 'OPENAI_API_KEY':'private'}
+        with patch.dict(os.environ, env, clear=True), patch.object(os,'chdir') as cd, patch.object(os,'execve') as run:
+            wizard.launch_claude(self.folder, '/bin/claude')
+            cd.assert_called_once_with(self.folder / 'workspace')
+            run.assert_called_once_with('/bin/claude', ['/bin/claude'], {'HOME':'/safe'})
+            shared = self.folder / 'workspace'
+            shared.rmdir()
+            shared.symlink_to(self.folder)
+            with self.assertRaises(SystemExit):
+                wizard.launch_claude(self.folder, '/bin/claude')
+            self.assertEqual(run.call_count, 1)
+
     def request(self, path='/install', headers=None):
         client = http.client.HTTPConnection(wizard.HOST, self.server.server_port, timeout=3)
         self.addCleanup(client.close)
@@ -142,19 +175,19 @@ class SetupTests(unittest.TestCase):
         self.assertIn('OPENCLAW_GATEWAY_TOKEN', saved)
         self.assertNotIn('OPENAI_API_KEY', saved)
 
-    def test_plan_needs_no_key_or_gateway(self):
+    def test_plan_has_gateways_without_provider_keys(self):
         self.data.update(model='chatgpt/plan')
         self.assertEqual(self.request()[0],400)
         self.data['key']=''
         self.assertEqual(self.request()[0],202)
         self.check.assert_not_called()
-        self.assertEqual(self.stack.call_args.args[2],'compose.lightweight.yaml')
+        self.assertEqual(self.stack.call_args.args[2],'compose.yaml')
         saved=self.file.read_text()
         self.assertIn('SAT_CHATGPT_SECRET=',saved)
-        self.assertIn('COMPOSE_FILE=compose.lightweight.yaml',saved)
+        self.assertIn('SAT_GATEWAY_MODEL=sat/owner-plan',saved)
         self.assertNotIn('OPENAI_API_KEY', saved)
-        self.assertNotIn('HERMES_API_KEY', saved)
-        self.assertNotIn('OPENCLAW_GATEWAY_TOKEN', saved)
+        self.assertIn('HERMES_API_KEY', saved)
+        self.assertIn('OPENCLAW_GATEWAY_TOKEN', saved)
 
     def test_catalog_destinations_and_headers(self):
         cases = {

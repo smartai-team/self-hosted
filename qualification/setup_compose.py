@@ -26,7 +26,15 @@ for model in [*api.MODELS, wizard['PLAN']]:
         services = json.loads(result.stdout)['services']
         env = services['workspace']['environment']
         if provider == 'chatgpt':
-            assert set(services) == {'workspace'} and env['SAT_CHATGPT_SECRET']
+            assert set(services) == {'workspace','openclaw','hermes'} and env['SAT_CHATGPT_SECRET']
+            assert len({env['SAT_PLAN_CLAW'],env['SAT_PLAN_HERMES'],env['SAT_CHATGPT_SECRET']}) == 3
+            for service,local in [('openclaw','SAT_PLAN_CLAW'),('hermes','SAT_PLAN_HERMES')]:
+                gateway = services[service]['environment']
+                assert gateway['SAT_PLAN_KEY']==env[local] and len(env[local])==64
+                assert env['SAT_CHATGPT_SECRET'] not in gateway.values()
+                assert not any(gateway.get(p.setting) for p in api.PROVIDERS.values())
+            assert services['openclaw']['environment']['SAT_GATEWAY_MODEL']=='sat/owner-plan'
+            assert any(v['source'].endswith('/hermes-plan.yaml') for v in services['hermes']['volumes'])
             assert not any(env.get(p.setting) for p in api.PROVIDERS.values())
             continue
         assert set(services) == {'workspace','openclaw','hermes'}
@@ -42,4 +50,4 @@ for model in [*api.MODELS, wizard['PLAN']]:
             if service=='openclaw':
                 assert settings['SAT_GATEWAY_MODEL']==model
             assert settings[setting]==key and list(settings.values()).count(key)==1
-print('Checked all API models across three services and the isolated ChatGPT plan configuration.')
+print('Checked all API models across three services and the three-runtime ChatGPT plan configuration.')

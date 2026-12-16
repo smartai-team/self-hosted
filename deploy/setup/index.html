@@ -36,8 +36,7 @@
 </div>
 <div role="alert" id="error"></div>
 <button class="primary" id="submit" type="submit">Test connection and start</button>
-<details><summary>Can I use my Claude Code subscription?</summary>
-<p>Sign in to Claude Code in its own app. For Claude in this workspace, choose Anthropic and use an API key with separate billing. <a href="https://code.claude.com/docs/en/legal-and-compliance" target="_blank" rel="noopener noreferrer">Learn why ↗</a></p></details>
+
 </form>
 <button type="button" class="primary" id="retry" hidden>Retry startup</button>
 <section id="progress" hidden>
@@ -48,6 +47,13 @@
 <p>Sign in with the username <strong>owner</strong> and the password you just created. Your provider may charge for messages.</p>
 <a id="chat" class="primary" href="http://127.0.0.1:3780/chat" rel="noreferrer">Open Chat →</a>
 </section>
+<details id="companion" hidden>
+<summary>Use a Claude Code subscription</summary>
+<p>Open the official Claude Code client in Terminal. Sign in there and save files in <code>workspace/</code> for your agents to read. Claude Code runs with your local permissions.</p>
+<p>Finish setup first if you want a new SAT workspace. Opening Claude Code closes setup and discards unsaved entries. For Claude in SAT Chat, select Anthropic and use a separately billed API key.</p>
+<button id="open-claude" class="primary" type="button" hidden>Open Claude Code in Terminal</button>
+<p id="install-claude" hidden><a href="https://code.claude.com/docs/en/setup" rel="noopener noreferrer" target="_blank">Install Claude Code ↗</a>, then run <code>python3 -I deploy/setup.py --claude</code> in the installation folder.</p>
+</details>
 </main>
 <footer>Local installation · No Smart AI Teams subscription required</footer>
 </body></html>

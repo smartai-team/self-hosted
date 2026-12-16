@@ -36,7 +36,9 @@ git clone https://github.com/smartai-team/smartai-self-hosted.git && cd smartai-
 
 All seven API-key choices configure Lightweight, OpenClaw and Hermes. Switch runtimes in Settings. Image generation still requires an OpenAI key with image access.
 
-**Using a ChatGPT plan instead?** Choose **ChatGPT plan** in step 2 and select **Start workspace**. Open Chat, sign in as the owner, then choose **Continue with ChatGPT**. Pick a model and save. This local [plan connection](docs/workspace.md#chatgpt-plan) uses Lightweight only. For Claude, use an Anthropic API key. Claude Code subscription credentials stay in Claude Code.
+**Using a ChatGPT plan instead?** Choose **ChatGPT plan** in step 2 and select **Start workspace**. Open Chat, sign in as the owner, then choose **Continue with ChatGPT**. Pick a model and save. This local [plan connection](docs/workspace.md#chatgpt-plan) starts with Lightweight. Switch to OpenClaw or Hermes in Settings using the same sign-in. Eligible usage can consume plan credits.
+
+**Already use Claude Code?** Expand **Use a Claude Code subscription** in setup to [open the installed client](docs/workspace.md#claude-code-in-terminal). You work in Terminal and share files through `workspace/`. For Claude inside SAT Chat, choose Anthropic with a separately billed API key.
 
 Return to [your workspace](http://127.0.0.1:3780/chat) whenever Docker is running. Keep your password in a password manager and protect the local `.env` file. The installer won’t replace an existing one.
 

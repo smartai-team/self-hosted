@@ -2,7 +2,7 @@
 
 ## Start without either gateway
 
-The [browser installer](../README.md#quick-start) offers a one-container ChatGPT plan connection. To run Lightweight alone with an API key or configure multiple keys manually, run `sh deploy/init-env.sh` once in a fresh checkout. Protect the generated .env. Add at least one provider key from the table, then run the following command.
+The [browser installer](../README.md#quick-start) offers a [ChatGPT plan connection](workspace.md#chatgpt-plan) with all three runtimes. To run Lightweight alone with an API key or configure multiple keys manually, run `sh deploy/init-env.sh` once in a fresh checkout. Protect the generated .env. Add at least one provider key from the table, then run the following command.
 
 ```sh
 docker compose -f compose.lightweight.yaml up --build -d

@@ -12,6 +12,13 @@ test("gateway boot uses allowlisted initial model and leaves custom policies unt
   const template=new URL("../deploy/openclaw.json",import.meta.url);
   const original=JSON.parse(readFileSync(template,"utf8"));
   assert.throws(()=>initialize(join(dir,"unknown"),template,"other/model",catalog));
+  const file=join(dir,"plan");
+  assert.equal(initialize(file,template,"sat/owner-plan",catalog),"new");
+  const plan=JSON.parse(readFileSync(file,"utf8"));
+  assert.deepEqual(plan.tools,{...original.tools,toolSearch:false});
+  assert.equal(plan.models.providers.sat.apiKey,"${SAT_PLAN_KEY}");
+  assert.equal(plan.models.providers.sat.baseUrl,"http://workspace:3780/internal/plan/openclaw/v1");
+  assert.equal(initialize(file,template,"sat/owner-plan",catalog),"current");
   for(const [i,model] of catalog.entries()){
     const file=join(dir,String(i));
     assert.equal(initialize(file,template,model,catalog),"new");

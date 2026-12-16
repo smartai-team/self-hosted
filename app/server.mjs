@@ -8,6 +8,7 @@ import { availableModels } from "../dist/runtime/direct.js";
 import { chatActions } from "./chat-actions.mjs";
 import { computerSessions } from "./computer.mjs";
 import http from "node:http";
+import {planGateways} from "./plan-gateways.mjs";
 import {chatGPT} from "./chatgpt.mjs";
 import {ownerAuth} from "./owner-auth.mjs";
 import { createHash, randomUUID } from "node:crypto";
@@ -73,13 +74,15 @@ export function startWorkspace(env = process.env) {
   const reviews = chatActions(workspace.db);
   workspace.db.exec("CREATE TABLE IF NOT EXISTS daily_tokens(day TEXT PRIMARY KEY, tokens INTEGER NOT NULL)");
   const recordTokens = workspace.db.prepare("INSERT INTO daily_tokens VALUES(date('now'), ?) ON CONFLICT(day) DO UPDATE SET tokens=tokens+excluded.tokens");
-  const router = createRuntimeRouter(env, fetch, tokens => {
+  const countTokens = tokens => {
     try { recordTokens.run(tokens); }
     catch { console.warn("daily_tokens_write_failed"); }
-  }, plan);
+  };
+  const gateways=planGateways(plan,env,countTokens);
+  const router = createRuntimeRouter(env, fetch, countTokens, plan, gateways);
   const computers = computerSessions({ ...router, selectedModel:()=>{
     const state=workspace.settings();
-    if(state.runtime==="lightweight"&&state.modelId)return state.modelId;
+    if((plan||state.runtime==="lightweight")&&state.modelId)return state.modelId;
     const preferred=env.SAT_LIGHTWEIGHT_MODEL||"gpt-4.1-mini";
     return preferred.includes("/")?preferred:"openai/"+preferred;
   }});
@@ -185,6 +188,8 @@ export function startWorkspace(env = process.env) {
     );
     try {
       const path = new URL(req.url, "http://localhost").pathname;
+      const localPlan=/^\/internal\/plan\/(openclaw|hermes)\/v1\/chat\/completions$/.exec(path);
+      if(localPlan)return await gateways.handle(req,res,localPlan[1]);
       if(req.method==="GET"&&path.startsWith("/oauth/callback/")){
         try{
           const cookie=await oauth.callback(path.slice("/oauth/callback/".length),new URL(req.url,"http://localhost").searchParams,req.headers.cookie,req.headers.host);
@@ -613,8 +618,8 @@ export function startWorkspace(env = process.env) {
         if (!router.configured(body.runtime))
           return reply(409, { error: "RUNTIME_NOT_CONFIGURED" });
         const direct=directModels();
-        const modelId=body.runtime==="lightweight"?body.modelId??direct.initial:null;
-        if(body.runtime==="lightweight"&&!direct.models.some(m=>m.id===modelId&&m.configured))
+        const modelId=(plan||body.runtime==="lightweight")?body.modelId??direct.initial:null;
+        if((plan||body.runtime==="lightweight")&&!direct.models.some(m=>m.id===modelId&&m.configured))
           return reply(409,{error:"MODEL_UNAVAILABLE"});
         if (!workspace.select(body.runtime, body.revision, modelId))
           return reply(409, { error: "SETTINGS_CHANGED" });

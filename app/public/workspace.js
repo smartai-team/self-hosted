@@ -129,7 +129,7 @@ $("plan-ok").onclick=()=>$("plan-welcome").close();
 async function load() {
   state = await api(["build","imagine"].includes(route) ? "/api/workspace?feature="+route : "/api/workspace");
   listRestarts();
-  const setup = !state.runtime || (state.runtime==="lightweight"&&!state.direct.models.some(m=>m.id===state.modelId&&m.configured)) || location.pathname === "/settings";
+  const setup = !state.runtime || ((state.plan||state.runtime==="lightweight")&&!state.direct.models.some(m=>m.id===state.modelId&&m.configured)) || location.pathname === "/settings";
   $("setup").hidden = !setup;
   $("workspace").hidden = setup || route === "dashboard";
   $("plan-badge").hidden=!state.plan?.connected;
@@ -145,7 +145,7 @@ async function load() {
     $("runtime-form").hidden=!connected;
     $("plan-notice").textContent=connected?
       "Using ChatGPT plan. Eligible requests, including scheduled runs, use your plan or credits.":
-      "Sign in to use your ChatGPT plan or credits for eligible Lightweight requests. Choose a model after connecting.";
+      "Sign in to use your ChatGPT plan or credits. Then choose a runtime and model.";
     if(outcome==="failed") $("status").textContent="Connection failed. Check plan access and sign in again with the original account.";
     if(!connected)return;
     if(outcome==="welcome") $("plan-welcome").showModal();
@@ -157,7 +157,7 @@ async function load() {
     const choices = $("choices");
     choices.querySelectorAll("label").forEach((e) => e.remove());
     for (const option of state.options) {
-      if(state.plan && option.id!=="lightweight")continue;
+      if(state.plan && !option.configured)continue;
       const label = document.createElement("label");
       const input = document.createElement("input");
       input.type = "radio";
@@ -165,7 +165,7 @@ async function load() {
       input.value = option.id;
       input.required = true;
       input.disabled = !option.configured;
-      input.checked = option.id === state.runtime || Boolean(state.plan);
+      input.checked = option.id === state.runtime || Boolean(!state.runtime && state.plan && option.id==="lightweight");
       label.append(input, option.label);
       const info = document.createElement("small");
       info.textContent =
@@ -183,15 +183,15 @@ async function load() {
       option.disabled=!configured;
       return option;
     }));
-    if(state.plan)$("direct-label").querySelector("small").textContent="New Lightweight requests send workspace context to OpenAI.";
+    if(state.plan)$("direct-label").querySelector("small").textContent="Your selected runtime sends workspace context to OpenAI. Eligible requests use your ChatGPT plan or credits.";
     picker.value=state.direct.models.some(m=>m.id===state.modelId&&m.configured)?state.modelId:state.direct.initial||"";
-    choices.onchange=()=>{$("direct-label").hidden=choices.querySelector("input:checked")?.value!=="lightweight"};
+    choices.onchange=()=>{$("direct-label").hidden=!state.plan && choices.querySelector("input:checked")?.value!=="lightweight"};
     choices.onchange();
     return;
   }
   if(state.runtime==="lightweight"&&state.modelId)await memory.refresh();
   updateActionControl();
-  $("active").textContent = state.runtime==="lightweight" ? state.modelId||state.direct.initial : runtimeName(state.runtime);
+  $("active").textContent = state.plan ? runtimeName(state.runtime)+" · "+state.modelId : state.runtime==="lightweight" ? state.modelId||state.direct.initial : runtimeName(state.runtime);
   showRuns();
 }
 function showRuns() {

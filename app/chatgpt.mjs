@@ -149,8 +149,9 @@ export function chatGPT(db, secret, send=fetch) {
       } catch {return false}
     });
   }
-  async function run(request,signal) {
+  async function run(request,signal,expectedSession) {
     const {token,session}=await exclusive(async()=>{
+      check(expectedSession===undefined || expectedSession===account.nonce);
       if (account.paused) throw Error("CHATGPT_USAGE_LIMIT");
       check(account.tokens && account.catalog.some(m=>m.id==="chatgpt/"+request.model));
       if(account.tokens.expires-Date.now()<60000) {
@@ -204,5 +205,5 @@ export function chatGPT(db, secret, send=fetch) {
     }
     throw Error("RUNTIME_RESULT_UNCONFIRMED");
   }
-  return {begin,finish,disconnect,run,models:()=>account.catalog??[]};
+  return {begin,finish,disconnect,run,session:()=>account.nonce,models:()=>account.catalog??[]};
 }

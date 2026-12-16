@@ -15,6 +15,9 @@ services:
       - ./workspace:/agent-workspace:ro
     environment:
       SAT_AGENT_WORKSPACE: /agent-workspace
+      SAT_CHATGPT_SECRET: ${SAT_CHATGPT_SECRET:-}
+      SAT_PLAN_CLAW: ${SAT_PLAN_CLAW:-}
+      SAT_PLAN_HERMES: ${SAT_PLAN_HERMES:-}
       SAT_OWNER_TOKEN: ${SAT_OWNER_TOKEN:?Set a workspace owner token}
       OPENAI_API_KEY: ${OPENAI_API_KEY:-}
       SAT_LIGHTWEIGHT_MODEL: ${SAT_LIGHTWEIGHT_MODEL:-}
@@ -65,7 +68,7 @@ services:
       - OPENCLAW_CONFIG_PATH=/home/node/.openclaw/openclaw.json
       - OPENCLAW_GATEWAY_TOKEN=${OPENCLAW_GATEWAY_TOKEN}
       - SAT_GATEWAY_MODEL=${SAT_GATEWAY_MODEL:-openai/gpt-4.1-mini}
-      - ${SAT_CLAW_KEY_NAME:-OPENAI_API_KEY}=${SAT_GATEWAY_KEY-${OPENAI_API_KEY:-}}
+      - ${SAT_CLAW_KEY_NAME:-OPENAI_API_KEY}=${SAT_PLAN_CLAW-${SAT_GATEWAY_KEY-${OPENAI_API_KEY:-}}}
   hermes:
     image: nousresearch/hermes-agent:v1.0.2@sha256:08cb9e4a747055943ab6e7d9c3940c1a622cd032e7bf2f0c63cf9afcb080158a
     restart: unless-stopped
@@ -85,11 +88,11 @@ services:
     command: ["gateway", "run"]
     volumes:
       - hermes:/opt/data
-      - ./deploy/hermes.yaml:/opt/data/config.yaml:ro
+      - ./deploy/${SAT_HERMES_CONFIG:-hermes.yaml}:/opt/data/config.yaml:ro
     environment:
       - SAT_HERMES_PROVIDER=${SAT_HERMES_PROVIDER:-openai-api}
       - SAT_HERMES_MODEL=${SAT_HERMES_MODEL:-gpt-4.1-mini}
-      - ${SAT_HERMES_KEY_NAME:-OPENAI_API_KEY}=${SAT_GATEWAY_KEY-${OPENAI_API_KEY:-}}
+      - ${SAT_HERMES_KEY_NAME:-OPENAI_API_KEY}=${SAT_PLAN_HERMES-${SAT_GATEWAY_KEY-${OPENAI_API_KEY:-}}}
       # SAT mounts a reviewed, immutable configuration. Only update it
       # explicitly with the pinned image, never from a startup migration.
       - HERMES_SKIP_CONFIG_MIGRATION=1
