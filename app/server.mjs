@@ -62,6 +62,9 @@ export function initialModel(env) {
 }
 
 export function startWorkspace(env = process.env) {
+  const localPort = env.SAT_LOCAL_PORT;
+  if (localPort !== undefined && (!/^[1-9][0-9]{0,4}$/.test(localPort) || Number(localPort) < 1 || Number(localPort) > 65535))
+    throw new Error("Invalid local workspace port");
   const authorizeOwner = ownerAuth(env.SAT_OWNER_TOKEN);
   const workspace = openWorkspace(env.SAT_DATA_DIR || "./workspace-data", env.SAT_CHATGPT_SECRET ? null : initialModel(env));
   const plan=chatGPT(workspace.db,env.SAT_CHATGPT_SECRET);
@@ -243,7 +246,8 @@ export function startWorkspace(env = process.env) {
         return reply(401, { error: "OWNER_LOGIN_REQUIRED" });
       }
 
-      const localHost = "127.0.0.1:"+server.address()?.port;
+      const browserPort = localPort ? Number(localPort) : server.address()?.port;
+      const localHost = browserPort === 80 ? "127.0.0.1" : "127.0.0.1:"+browserPort;
       if (plan && req.method==="GET" && path==="/auth/callback") {
         if(req.headers.host!==localHost)return reply(403,{error:"LOCAL_ONLY"});
         let destination="/settings?plan=failed";
@@ -441,7 +445,7 @@ export function startWorkspace(env = process.env) {
         if(!plan || req.headers.host!==localHost || req.headers.origin!=="http://"+localHost)
           return reply(403,{error:"LOCAL_ONLY"});
         if(path==="/api/plan/disconnect")return reply(200,{revoked:await plan.disconnect()});
-        const {url,cookie}=await plan.begin(server.address().port);
+        const {url,cookie}=await plan.begin(browserPort);
         res.setHeader("Set-Cookie",cookie);
         return reply(200,{url});
       }

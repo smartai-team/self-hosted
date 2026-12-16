@@ -14,6 +14,7 @@ services:
       - workspace:/data
       - ./workspace:/agent-workspace:ro
     environment:
+      SAT_LOCAL_PORT: ${SAT_PORT:-3780}
       SAT_AGENT_WORKSPACE: /agent-workspace
       SAT_CHATGPT_SECRET: ${SAT_CHATGPT_SECRET:-}
       SAT_AGENT_OPENAI_API_KEY: ${SAT_AGENT_OPENAI_API_KEY:-}
@@ -48,6 +49,8 @@ services:
   openclaw:
     image: ghcr.io/openclaw/openclaw:2026.11.10@sha256:230afbdd8344310cac1e2d8e5dfad67315e82f3757692014310e77653639acb0
     restart: unless-stopped
+    labels:
+      team.smartai.asset-digest: "${SAT_ASSET_DIGEST:-manual}"
     healthcheck:
       test:
         [
@@ -68,9 +71,9 @@ services:
         exec node /app/openclaw.mjs gateway --port 18789
     volumes:
       - openclaw:/home/node/.openclaw
-      - ./deploy/init-openclaw.mjs:/etc/sat/init-openclaw.mjs:ro
-      - ./deploy/openclaw.json:/etc/sat/openclaw.json:ro
-      - ./packages/workspace/runtime/chat-models.json:/etc/sat/chat-models.json:ro
+      - ${SAT_DEPLOY_FILES:-./deploy}/init-openclaw.mjs:/etc/sat/init-openclaw.mjs:ro
+      - ${SAT_DEPLOY_FILES:-./deploy}/openclaw.json:/etc/sat/openclaw.json:ro
+      - ${SAT_MODEL_FILES:-./packages/workspace/runtime}/chat-models.json:/etc/sat/chat-models.json:ro
     environment:
       - OPENCLAW_CONFIG_PATH=/home/node/.openclaw/openclaw.json
       - OPENCLAW_GATEWAY_TOKEN=${OPENCLAW_GATEWAY_TOKEN}
@@ -79,6 +82,8 @@ services:
   hermes:
     image: nousresearch/hermes-agent:v1.0.2@sha256:08cb9e4a747055943ab6e7d9c3940c1a622cd032e7bf2f0c63cf9afcb080158a
     restart: unless-stopped
+    labels:
+      team.smartai.asset-digest: "${SAT_ASSET_DIGEST:-manual}"
     healthcheck:
       test:
         [
@@ -95,7 +100,7 @@ services:
     command: ["gateway", "run"]
     volumes:
       - hermes:/opt/data
-      - ./deploy/${SAT_HERMES_CONFIG:-hermes.yaml}:/opt/data/config.yaml:ro
+      - ${SAT_DEPLOY_FILES:-./deploy}/${SAT_HERMES_CONFIG:-hermes.yaml}:/opt/data/config.yaml:ro
     environment:
       - SAT_HERMES_PROVIDER=${SAT_HERMES_PROVIDER:-openai-api}
       - SAT_HERMES_MODEL=${SAT_HERMES_MODEL:-gpt-4.1-mini}

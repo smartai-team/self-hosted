@@ -6,3 +6,4 @@ dist/
 workspace-data/
 /workspace/
 __pycache__/
+/.sat-bind/

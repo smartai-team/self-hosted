@@ -119,6 +119,69 @@ class SetupTests(unittest.TestCase):
         self.stack.assert_called_once()
         self.check.assert_called_once()
 
+    def test_busy_port_and_retry_keep_same_project_and_private_settings(self):
+        import socket
+        with socket.socket() as busy:
+            busy.bind((wizard.HOST, 0))
+            busy.listen()
+            current = busy.getsockname()[1]
+            with patch.object(wizard, 'PORT', current):
+                self.stack.return_value = False
+                self.assertEqual(self.request()[0], 202)
+                port = json.loads(self.request('/status')[1])['port']
+                self.assertNotEqual(port, current)
+                saved = self.file.read_bytes()
+                self.assertTrue(f'SAT_PORT={port}'.encode() in saved.splitlines())
+                self.stack.return_value = True
+                self.assertEqual(self.request('/retry')[0], 202)
+                self.assertEqual(json.loads(self.request('/status')[1])['port'], port)
+                self.assertEqual(self.stack.call_args.args[3], port)
+                self.assertEqual(self.file.read_bytes(), saved)
+                self.assertEqual(busy.getsockname()[1], current)
+        for bad in ('', '0', '80', '3780:42', '65536', '03780', '3780/tcp'):
+            with self.assertRaises(ValueError):
+                wizard.saved_port(bad)
+
+    def test_restricted_checkout_keeps_original_modes_and_credentials_private(self):
+        root = self.folder.resolve()
+        private = root / '.env'
+        private.write_text('must stay private')
+        private.chmod(0o600)
+        for relative in wizard.ASSETS:
+            path = root / relative
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.write_text(relative)
+            path.chmod(0o600)
+        before = os.umask(0o077)
+        try:
+            first = wizard.prepare_assets(root, root)
+            self.assertEqual(first, wizard.prepare_assets(root, root))
+            path.write_text('updated')
+            self.assertNotEqual(first, wizard.prepare_assets(root, root))
+            path.write_text(relative)
+            self.assertEqual(first, wizard.prepare_assets(root, root))
+        finally:
+            os.umask(before)
+        bind = root / '.sat-bind'
+        self.assertEqual(bind.stat().st_mode & 0o777, 0o700)
+        self.assertEqual(len(list(bind.iterdir())), len(wizard.ASSETS))
+        for relative in wizard.ASSETS:
+            path = root / relative
+            self.assertEqual(path.stat().st_mode & 0o777, 0o600)
+            self.assertEqual((bind / path.name).stat().st_mode & 0o777, 0o444)
+            self.assertEqual((bind / path.name).read_text(), relative)
+        path.unlink()
+        path.symlink_to(private)
+        with self.assertRaises(OSError):
+            wizard.prepare_assets(root, root)
+        self.assertEqual(private.stat().st_mode & 0o777, 0o600)
+        self.assertEqual(private.read_text(), 'must stay private')
+
+    def test_reject_external_asset_directory(self):
+        (self.folder / '.sat-bind').symlink_to(self.folder)
+        with self.assertRaises(OSError):
+            wizard.prepare_assets(self.folder)
+
     def test_no_overwrite(self):
         self.file.symlink_to(self.folder / 'not-created')
         self.assertEqual(self.request()[0], 409)

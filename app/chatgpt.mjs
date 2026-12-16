@@ -101,7 +101,7 @@ export function chatGPT(db, secret, send=fetch) {
   function begin(port=3780) {
     return exclusive(()=>{
       const state=random(), verifier=random(), nonce=random(), browser=random();
-      const redirect="http://127.0.0.1:"+port+"/auth/callback";
+      const redirect=new URL("/auth/callback", "http://127.0.0.1:"+port).href;
       pending={state,verifier,nonce,browser,redirect,until:Date.now()+600000};
       const params = new URLSearchParams({
         client_id:account.client||account.issued||"dynamic_agent_client",
