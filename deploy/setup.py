@@ -170,6 +170,8 @@ def launch_claude(folder, executable, client_env=()):
              "TERM_PROGRAM", "LANG", "LC_ALL", "LC_CTYPE", "TMPDIR", "TZ",
              "XDG_CONFIG_HOME", "XDG_DATA_HOME", "XDG_RUNTIME_DIR", "DISPLAY",
              "WAYLAND_DISPLAY", "DBUS_SESSION_BUS_ADDRESS", "CLAUDE_CONFIG_DIR"} | set(client_env)
+    print("AI answers can be wrong, incomplete, misleading or outdated. "
+          "Check facts independently before relying on them.", file=sys.stderr, flush=True)
     os.execve(executable, [executable], {k: v for k, v in os.environ.items() if k in allow})
 
 
