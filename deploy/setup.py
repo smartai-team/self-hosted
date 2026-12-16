@@ -143,20 +143,33 @@ def shared_folder(folder):
     return shared
 
 
-def launch_claude(folder, executable):
+# The browser cannot request credentials from the installer shell. Owners may
+# explicitly pass selected names to the native client from their own terminal.
+CLIENT_AUTH = frozenset("""
+ANTHROPIC_API_KEY ANTHROPIC_AUTH_TOKEN CLAUDE_CODE_OAUTH_TOKEN
+CLAUDE_CODE_USE_BEDROCK AWS_PROFILE AWS_REGION AWS_ACCESS_KEY_ID
+AWS_SECRET_ACCESS_KEY AWS_SESSION_TOKEN AWS_BEARER_TOKEN_BEDROCK
+CLAUDE_CODE_USE_VERTEX CLOUD_ML_REGION ANTHROPIC_VERTEX_PROJECT_ID
+GOOGLE_APPLICATION_CREDENTIALS CLAUDE_CODE_USE_FOUNDRY ANTHROPIC_FOUNDRY_RESOURCE
+ANTHROPIC_FOUNDRY_API_KEY AZURE_TENANT_ID AZURE_CLIENT_ID AZURE_CLIENT_SECRET
+""".split())
+
+
+def launch_claude(folder, executable, client_env=()):
     try:
         shared = shared_folder(folder)
     except OSError:
         sys.exit('Use a writable local workspace directory without symbolic links.')
     # Replace this installer with the official interactive client. Authentication,
-    # input, tool approvals and output stay in the terminal and the client.
+    # input, approvals and output use the user-controlled terminal.
     os.chdir(shared)
-    # Keep the interactive terminal and native sign-in. Never forward setup
-    # secrets or environment-based provider credentials into the companion.
+    # Never read installer .env or copy the full parent environment.
+    if not set(client_env) <= CLIENT_AUTH:
+        sys.exit('Unsupported client variable name.')
     allow = {"HOME", "PATH", "USER", "LOGNAME", "SHELL", "TERM", "COLORTERM",
              "TERM_PROGRAM", "LANG", "LC_ALL", "LC_CTYPE", "TMPDIR", "TZ",
              "XDG_CONFIG_HOME", "XDG_DATA_HOME", "XDG_RUNTIME_DIR", "DISPLAY",
-             "WAYLAND_DISPLAY", "DBUS_SESSION_BUS_ADDRESS", "CLAUDE_CONFIG_DIR"}
+             "WAYLAND_DISPLAY", "DBUS_SESSION_BUS_ADDRESS", "CLAUDE_CONFIG_DIR"} | set(client_env)
     os.execve(executable, [executable], {k: v for k, v in os.environ.items() if k in allow})
 
 
@@ -300,21 +313,28 @@ class Request(BaseHTTPRequestHandler):
         self.reply(202, b'{}')
 
 
-def open_panel(folder, executable):
+def open_panel(folder, executable, client_env=()):
     spec = importlib.util.spec_from_file_location('local_panel', ROOT / 'deploy/interactive.py')
     module = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(module)
-    return module.run(lambda: launch_claude(folder, executable))
+    return module.run(lambda: launch_claude(folder, executable, client_env))
 
 
 def main():
-    if sys.argv[1:] in (['--claude'], ['--claude-chat']):
+    if sys.argv[1:2] in (['--claude'], ['--claude-chat']):
+        names = ()
+        if sys.argv[2:]:
+            if len(sys.argv) != 4 or sys.argv[2] != '--client-env':
+                sys.exit('Use --client-env followed by comma-separated variable names only.')
+            names = sys.argv[3].split(',')
+            if not set(names) <= CLIENT_AUTH or not all(os.environ.get(k) for k in names):
+                sys.exit('Unsupported or unset client variable. Pass only names, never values.')
         executable = claude_client(ROOT)
         if not executable:
             sys.exit('Install Claude Code and run this command in your terminal.')
-        if sys.argv[1:] == ['--claude-chat']:
-            return open_panel(ROOT,executable)
-        return launch_claude(ROOT, executable)
+        if sys.argv[1] == '--claude-chat':
+            return open_panel(ROOT, executable, names)
+        return launch_claude(ROOT, executable, names)
     path = ROOT / '.env'
     project = None
     if sys.argv[1:] == ['--resume']:

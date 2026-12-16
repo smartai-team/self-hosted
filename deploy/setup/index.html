@@ -55,7 +55,7 @@
 <details id="companion" hidden>
 <summary>Use a Claude Code subscription</summary>
 <p>Open the official Claude Code client in Terminal. Sign in there and save files in <code>workspace/</code> for your agents to read. Claude Code runs with your local permissions.</p>
-<p>Finish setup first if you want a new SAT workspace. Opening Claude Code closes setup and discards unsaved entries. For automated agents, select Anthropic with a separately billed API key. After setup you can pair the interactive client inside Chat.</p>
+<p>Finish setup first if you want a new SAT workspace. Opening Claude Code closes setup and discards unsaved entries. For automated agents, select Anthropic with a separately billed API key. After setup you can pair the interactive client inside Chat. The local helper relays keystrokes and screen output. To use shell credentials, launch from Terminal with <code>--client-env</code> as described in docs/workspace.md.</p>
 <button id="in-chat" class="primary" type="button" hidden>Start interactive session in Chat</button>
 <button id="open-claude" class="primary" type="button" hidden>Open Claude Code in Terminal</button>
 <p id="install-claude" hidden><a href="https://code.claude.com/docs/en/setup" rel="noopener noreferrer" target="_blank">Install Claude Code ↗</a>, then run <code>python3 -I deploy/setup.py --claude</code> in the installation folder.</p>

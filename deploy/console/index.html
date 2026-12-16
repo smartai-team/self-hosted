@@ -6,6 +6,7 @@
 header{display:flex;align-items:center;gap:12px}button{padding:9px 14px;border:none;background:#c3bcff;color:#16171d;border-radius:8px;font-weight:600;cursor:pointer}
 #screen{height:calc(100vh - 80px);margin-top:12px}a{color:#cbc8e8;font-size:12px;margin-left:auto}
 </style>
-<header><button id="pair">Pair</button><button id="end" hidden>End session</button><span id="notice" role="status">Approve access in Terminal. Never share the pairing code.</span><a href="/LICENSE" target="_blank" rel="noreferrer">xterm.js</a></header>
+<header><button id="pair">Pair</button><button id="end" hidden>End session</button><span id="notice" role="status">Approve access in Terminal. Never share the pairing code.</span><button id="license">License</button></header>
+<dialog id="notice-box"><button id="dismiss">Close</button><pre style="white-space:pre-wrap"></pre></dialog>
 <div id="screen"></div>
 <script src="/lib/xterm.js"></script><script src="/client.js"></script></html>

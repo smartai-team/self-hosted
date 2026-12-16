@@ -15,6 +15,16 @@ function closePanel(){
   el("end").hidden=true;
   report("Session ended. Start the local command again to reconnect.");
 }
+el("dismiss").onclick=()=>el("notice-box").close();
+el("license").onclick=async()=>{
+  const box=el("notice-box");
+  try{
+    const r=await fetch("/LICENSE",{credentials:"omit",redirect:"error"});
+    if(!r.ok)throw Error();
+    box.querySelector("pre").textContent=await r.text();
+    box.showModal();
+  }catch{report("See the xterm.js license in THIRD_PARTY_NOTICES.md.")}
+};
 el("end").onclick=closePanel;
 window.addEventListener("pagehide",closePanel);
 el("pair").onclick=async()=>{
@@ -30,12 +40,14 @@ el("pair").onclick=async()=>{
     term=new Terminal({fontSize:14,scrollback:1000,allowProposedApi:false,theme:{background:"#16171d"}});
     const box=el("screen");
     term.open(box);
+    let ready=false;
     term.onData(value=>{
-      if(value.length>16000||pending.length>96)return;
+      if(!ready)return;
+      if(value.length>16000)return report("Paste skipped. Try fewer than 16,000 characters at a time.");
+      if(pending.length>96)return report("Input skipped. Wait for the terminal to catch up and try again.");
       const bytes=new TextEncoder().encode(value);
       for(let i=0;i<bytes.length;i+=1024)pending.push(bytes.slice(i,i+1024));
     });
-    let ready=false;
     while(session){
       const cols=Math.max(32,Math.min(320,Math.floor((box.clientWidth-19)/8.5)));
       const rows=Math.max(8,Math.min(160,Math.floor(box.clientHeight/17)));

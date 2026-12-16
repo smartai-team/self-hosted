@@ -106,6 +106,21 @@ class SetupTests(unittest.TestCase):
             self.assertEqual(result.status,status)
             result.read()
 
+    def test_client_auth_requires_explicit_terminal_selection(self):
+        env = {'ANTHROPIC_API_KEY':'example', 'SAT_OWNER_TOKEN':'private', 'AWS_PROFILE':'other'}
+        with patch.dict(os.environ, env, clear=True), patch.object(wizard, 'ROOT', self.folder), \
+                patch.object(wizard, 'claude_client', return_value='/bin/claude'), \
+                patch.object(os, 'chdir'), patch.object(os, 'execve') as run:
+            for name in ['SAT_OWNER_TOKEN', 'ANTHROPIC_API_KEY,SAT_OWNER_TOKEN', 'AWS_REGION', 'KEY=value']:
+                with patch('sys.argv', ['setup.py', '--claude-chat', '--client-env', name]), self.assertRaises(SystemExit):
+                    wizard.main()
+            with patch('sys.argv', ['setup.py', '--claude', '--client-env', 'ANTHROPIC_API_KEY']):
+                wizard.main()
+            run.assert_called_once_with('/bin/claude', ['/bin/claude'], {'ANTHROPIC_API_KEY':'example'})
+            with patch('sys.argv', ['setup.py', '--claude-chat', '--client-env', 'AWS_PROFILE']), patch.object(wizard,'open_panel') as panel:
+                wizard.main()
+                panel.assert_called_once_with(self.folder, '/bin/claude', ['AWS_PROFILE'])
+
     def test_terminal_only_no_secrets_or_arguments(self):
         env = {'HOME':'/safe', 'SAT_OWNER_TOKEN':'private', 'ANTHROPIC_API_KEY':'private',
                'CLAUDE_CODE_OAUTH_TOKEN':'private', 'OPENAI_API_KEY':'private'}
