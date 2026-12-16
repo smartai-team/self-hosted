@@ -153,7 +153,6 @@ form.onsubmit = async event => {
     error.textContent = "Paste the full API key for the selected provider.";
     return;
   }
-  el("open-claude").disabled = true;
   el("submit").disabled = true;
   el("submit").textContent = key.disabled ? "Starting…" : "Checking connection…";
   provider.disabled = model.disabled = true;
@@ -182,7 +181,7 @@ form.onsubmit = async event => {
     model.disabled = key.disabled;
     password.readOnly = key.readOnly = false;
     for(const input of secondary())input.readOnly=false;
-    el("open-claude").disabled = el("submit").disabled = false;
+    el("submit").disabled = false;
     el("submit").textContent = key.disabled ? "Start workspace" : "Test connection and start";
   }
 };
