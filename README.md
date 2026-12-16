@@ -40,7 +40,7 @@ All seven API-key choices configure Lightweight, OpenClaw and Hermes. Switch run
 
 **Want different providers for your agents?** Expand **Connect more providers for agents** during setup. In Agents, choose a provider and model for each role. In Chat, select a saved agent. Workflows and Factories also support [per-step choices](docs/workspace.md#agent-providers).
 
-**Already use Claude Code?** After setup, expand **Use a Claude Code subscription** and start an [interactive session](docs/workspace.md#interactive-client) in Chat. Pair it in Terminal and work directly with the installed client. For unattended agents, select Anthropic with a separately billed API key.
+**Already use Claude Code?** After setup, expand **Interactive client** and start an [interactive session](docs/workspace.md#interactive-client) in Chat. Pair it in Terminal and work directly with the installed client. For unattended agents, select Anthropic with a separately billed API key.
 
 Return to [your workspace](http://127.0.0.1:3780/chat) whenever Docker is running. Keep your password in a password manager and protect the local `.env` file. The installer won’t replace an existing one.
 

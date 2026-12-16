@@ -58,8 +58,8 @@
       </dialog>
       <section id="client-panel" hidden>
         <details id="client-controls">
-          <summary>Interactive client · Claude Code</summary>
-          <p>Use your Claude account directly. This is a local terminal with your computer’s permissions. SAT cannot read this conversation or use it for scheduled jobs.</p>
+          <summary>Interactive client</summary>
+          <p>This opens your installed Claude Code client with your local permissions. A local helper relays keystrokes and screen output. The workspace server receives no terminal transcript. Scheduled jobs cannot use this session.</p>
           <p>Start a session in setup or run <code>python3 -I deploy/setup.py --claude-chat</code> from your installation folder. Pair only your own tab. Check the client’s permission mode before typing.</p>
           <button type="button" id="attach-client">Open interactive client</button>
           <p id="client-status" role="status"></p>
@@ -72,6 +72,7 @@
           <a id="active" href="/settings"></a>
           <small id="plan-badge" hidden>Using ChatGPT plan · <a href="https://chatgpt.com/settings/usage" target="_blank" rel="noreferrer">Manage usage ↗</a></small>
         </div>
+        <small>AI answers can be wrong, incomplete, misleading or outdated. Check facts independently before relying on them.</small>
         <nav id="imagine-tabs" hidden aria-label="Imagine">
           <button type="button" aria-pressed="true" id="composer-tab">Composer</button>
           <button type="button" aria-pressed="false" id="history-tab">Generations</button>
