@@ -71,7 +71,7 @@ export function startWorkspace(env = process.env) {
   const records = buildRecords(workspace);
   const files=project(workspace.db);
   const memory=chatMemory(workspace.db);
-  const reviews = chatActions(workspace.db);
+  const reviews = chatActions(workspace.db,def=>available(def));
   workspace.db.exec("CREATE TABLE IF NOT EXISTS daily_tokens(day TEXT PRIMARY KEY, tokens INTEGER NOT NULL)");
   const recordTokens = workspace.db.prepare("INSERT INTO daily_tokens VALUES(date('now'), ?) ON CONFLICT(day) DO UPDATE SET tokens=tokens+excluded.tokens");
   const countTokens = tokens => {
@@ -82,14 +82,20 @@ export function startWorkspace(env = process.env) {
   const router = createRuntimeRouter(env, fetch, countTokens, plan, gateways);
   // API credentials are offered only as explicit, owner-saved assignments.
   // Plan connection failures must never select an API key automatically.
-  const agentEnv={...env};
+  // Keep additional keys in a separate namespace. Removing one must never
+  // transfer an existing assignment to another account with the same model.
+  const agentEnv={};
   for(const key of ["OPENAI","ANTHROPIC","GEMINI","XAI","MOONSHOT","ZAI","OPENROUTER"]){
     const field=key+"_API_KEY";
     if(env["SAT_AGENT_"+field])agentEnv[field]=env["SAT_AGENT_"+field];
   }
-  const apiAgents = createRuntimeRouter(agentEnv,fetch,countTokens);
-  const choices = () => [...(plan?.models()??[]),...availableModels(agentEnv).models.filter(m=>m.configured)]
-    .map(m=>({id:m.id,label:m.id.startsWith("chatgpt/")?"ChatGPT plan · "+(m.label||m.id):m.id+" · API key"}));
+  const apiAgents=createRuntimeRouter(env,fetch,countTokens);
+  const extraAgents=createRuntimeRouter(agentEnv,fetch,countTokens);
+  const choices = () => [
+    ...(plan?.models()??[]).map(m=>({id:m.id,label:"ChatGPT plan · "+(m.label||m.id)})),
+    ...availableModels(env).models.filter(m=>m.configured).map(m=>({id:m.id,label:m.id+" · Workspace API key"})),
+    ...availableModels(agentEnv).models.filter(m=>m.configured).map(m=>({id:"extra/"+m.id,label:m.id+" · Additional API key"})),
+  ];
   const available = def=>assignedModels(def).every(id=>id===undefined||choices().some(m=>m.id===id));
   const computers = computerSessions({ ...router, selectedModel:()=>{
     const state=workspace.settings();
@@ -144,7 +150,7 @@ export function startWorkspace(env = process.env) {
       controller.signal,
       startChild,
       computers,
-      {recall,project:projectAccess,packages:env.SAT_MODULE_LIBRARY,apiAgents,available},
+      {recall,project:projectAccess,packages:env.SAT_MODULE_LIBRARY,apiAgents,extraAgents,available},
     )
       .then(({ text, image }) => {
         const saved=workspace.db
@@ -479,7 +485,7 @@ export function startWorkspace(env = process.env) {
         try {
           return reply(200, reviews.resolve(body.id, body.approve));
         } catch (error) {
-          return reply(409, { error: ["WORK_CHANGED", "SCHEDULE_CHANGED"].includes(error.message)
+          return reply(409, { error: ["WORK_CHANGED", "SCHEDULE_CHANGED","AGENT_MODEL_UNAVAILABLE"].includes(error.message)
             ? error.message : "REVIEW_UNAVAILABLE" });
         }
       }
@@ -500,6 +506,17 @@ export function startWorkspace(env = process.env) {
           if (!uuid.test(body.operation) || typeof body.brief !== "string" || !body.brief.trim() || body.brief.length > 6000)
             return reply(400, { error: "INVALID_BRIEF" });
           if (path.endsWith("/schedule")) {
+            const existing=workspace.db.prepare("SELECT operation,brief,minutes FROM timers WHERE id=?").get(body.id);
+            if(existing){
+              if(existing.operation!==body.operation||existing.brief!==body.brief||existing.minutes!==body.minutes)
+                return reply(409,{error:"REQUEST_ID_IN_USE"});
+              return reply(200,{id:body.id});
+            }
+            const def=operations.get(body.operation);
+            if(!operations.runnable(def))return reply(404,{error:"OPERATION_UNAVAILABLE"});
+            if((assignedModels(def).some(Boolean)||body.revision!==undefined)&&body.revision!==def.revision)
+              return reply(409,{error:"AGENT_CHANGED_RELOAD"});
+            if(!available(def))return reply(409,{error:"AGENT_MODEL_UNAVAILABLE"});
             if (!workspace.settings().runtime) return reply(409, { error: "SELECT_RUNTIME_FIRST" });
             operations.schedule(body.id, body.operation, body.brief, body.minutes);
             return reply(200, { id: body.id });
@@ -512,7 +529,7 @@ export function startWorkspace(env = process.env) {
           }
           const def = operations.get(body.operation);
           if (!operations.runnable(def)) return reply(404, { error: "OPERATION_UNAVAILABLE" });
-          if(body.revision!==undefined&&body.revision!==def.revision)return reply(409,{error:"AGENT_CHANGED_RELOAD"});
+          if((assignedModels(def).some(Boolean)||body.revision!==undefined)&&body.revision!==def.revision)return reply(409,{error:"AGENT_CHANGED_RELOAD"});
           if(!available(def))return reply(409,{error:"AGENT_MODEL_UNAVAILABLE"});
           if (pending.size >= 8) return reply(429, { error: "WORKSPACE_BUSY" });
           const { run } = workspace.admit(body.id, def.kind, body.brief, def);

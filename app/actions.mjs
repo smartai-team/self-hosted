@@ -178,13 +178,15 @@ export async function execute(
     ? await workspaceFiles(env.SAT_AGENT_WORKSPACE || "./workspace").guidance() : "";
   const turn = ({assignedModel,...request}) => {
     signal.throwIfAborted();
-    const selected=assignedModel&&!assignedModel.startsWith("chatgpt/")?grants.apiAgents:router;
+    const extra=assignedModel?.startsWith("extra/");
+    const selected=extra ? grants.extraAgents :
+      assignedModel&&!assignedModel.startsWith("chatgpt/")?grants.apiAgents:router;
     if(!selected)throw Error("AGENT_MODEL_UNAVAILABLE");
     return selected.run(assignedModel?"lightweight":run.runtime, {
       ...request,
       // A pre-picker workspace used OpenAI. Never switch its old schedule or
       // in-flight chat to another provider just because a key was removed.
-      modelId: assignedModel ?? run.modelId ?? (run.runtime==="lightweight"?"openai/"+(env.SAT_LIGHTWEIGHT_MODEL||"gpt-4.1-mini").replace(/^openai\//,""):undefined),
+      modelId: assignedModel?.replace(/^extra\//,"") ?? run.modelId ?? (run.runtime==="lightweight"?"openai/"+(env.SAT_LIGHTWEIGHT_MODEL||"gpt-4.1-mini").replace(/^openai\//,""):undefined),
       ...(sat
         ? {
             toolkit: sat.toolkit,

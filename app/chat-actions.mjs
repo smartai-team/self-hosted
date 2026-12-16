@@ -1,13 +1,13 @@
 import { createHash, randomUUID } from "node:crypto";
 import { z } from "zod";
-import { workspaceOperations } from "./operations.mjs";
+import { workspaceOperations, assignedModels } from "./operations.mjs";
 
 const fingerprint = (value) =>
   createHash("sha256").update(JSON.stringify(value)).digest("hex");
 
 // Only the authenticated owner can resolve a review. Neither the model nor a
 // paired device receives a capability to approve its own proposal.
-export function chatActions(db) {
+export function chatActions(db,available=()=>true) {
   const work = workspaceOperations(db);
   db.exec(`CREATE TABLE IF NOT EXISTS chat_actions(
     id TEXT PRIMARY KEY, run TEXT NOT NULL, kind TEXT NOT NULL,
@@ -66,6 +66,7 @@ export function chatActions(db) {
             published: true,
           });
         } else if (row.kind === "schedule" && work.runnable(op)) {
+          if(!available(op))throw Error("AGENT_MODEL_UNAVAILABLE");
           if (p.previous) {
             const old = timer(p.previous.id);
             if (
@@ -221,6 +222,7 @@ export function registerChatActions(db, run, register, writable) {
       fingerprint: fingerprint(op),
       revision: op.revision,
       name: op.name,
+      models:assignedModels(op).map(m=>m||"Workspace default").concat(op.kind==="factory"?["Workspace intake and review"]:[]),
       previous,
       ...input,
     });

@@ -46,7 +46,7 @@ test("explicit role and step models are pinned, checked before spend and billed 
   server=startWorkspace(env);await once(server,"listening");
   const models=(await api("operations")).agentModels;
   assert.ok(!JSON.stringify(models).includes("only-"));
-  const a=models.find(m=>m.id.startsWith("anthropic/")).id,b=models.find(m=>m.id.startsWith("google/")).id;
+  const a=models.find(m=>m.id.startsWith("extra/anthropic/")).id,b=models.find(m=>m.id.startsWith("extra/google/")).id;
   const assign=(value,status=200)=>api("operations/save",{value,revision:0,id:randomUUID()},status);
   const run=async def=>{
     const id=randomUUID(),request={id,operation:def.id,brief:"do the work",revision:1};
@@ -80,11 +80,20 @@ test("explicit role and step models are pinned, checked before spend and billed 
   await run(await assign({kind:"factory",name:"Brief",steps}));
   assert.deepEqual(seen.filter(h=>h!=="api.openai.com"),["generativelanguage.googleapis.com","api.anthropic.com"]);
   seen.length=0;
-  await api("operations/schedule",{id:randomUUID(),operation:role.id,brief:"brief",minutes:60});
+  const schedule={id:randomUUID(),operation:role.id,brief:"brief",minutes:60};
+  await api("operations/schedule",schedule,409);
+  await api("operations/schedule",{...schedule,revision:2},409);
+  assert.equal((await api("operations")).schedules.length,0);
+  await api("operations/schedule",{...schedule,revision:1});
+  await api("operations/schedule",{...schedule,revision:1});
+  assert.equal((await api("operations")).schedules.length,1);
   await api("operations/save",{id:role.id,revision:1,value:{...analyst,agentModel:b}},409);
   await new Promise(resolve=>server.close(resolve));
   delete env.SAT_AGENT_ANTHROPIC_API_KEY;
+  env.ANTHROPIC_API_KEY="different-account";
   server=startWorkspace(env);await once(server,"listening");
-  await api("operations/run",{id:randomUUID(),operation:workflow.id,brief:"check"},409);
+  await api("operations/run",{id:randomUUID(),operation:workflow.id,revision:1,brief:"check"},409);
+  await api("operations/schedule",{...schedule,id:randomUUID(),operation:workflow.id,revision:1},409);
+  assert.equal((await api("operations")).schedules.length,1);
   assert.deepEqual(seen,[]);
 });

@@ -21,6 +21,9 @@ if(preset){
  }
 }
 const visualSteps=["workflows","factories","automations","operations"].includes(category);
+const modelLabel=id=>!id?"Workspace default":id.startsWith("extra/")?
+  id.slice(6)+" · Additional API key":id.startsWith("chatgpt/")?
+  id.slice(8)+" · ChatGPT plan":id+" · Workspace API key";
 function chooseModel(id=""){
   const picker=$("agent-model");
   if(id&&![...picker.options].some(o=>o.value===id))picker.add(new Option(id+" · unavailable",id));
@@ -209,13 +212,13 @@ async function load() {
       }),
     );
     if(row.kind==="delegation"){
-      const role=document.createElement("p");role.textContent="@"+row.agent+" · "+(row.agentModel||"Workspace default")+" · "+row.instructions;title.after(role);
+      const role=document.createElement("p");role.textContent="@"+row.agent+" · "+modelLabel(row.agentModel)+" · "+row.instructions;title.after(role);
     }
     if(row.kind==="factory" || row.kind==="workflow"){
       const list=document.createElement("ol");
       for(const step of row.steps){
         const li=document.createElement("li");
-        li.textContent=step.name+" · @"+step.agent+" · "+(step.agentModel||"Workspace default");
+        li.textContent=step.name+" · @"+step.agent+" · "+modelLabel(step.agentModel);
         list.append(li);
       }
       title.after(list);
@@ -250,7 +253,9 @@ async function load() {
             !await window.satConfirm(
               "Run this brief every " +
                 interval.value +
-                " minutes using your provider account?",
+                " minutes? Each run may use plan credits or incur API charges. " +
+                (row.steps?.map(s=>modelLabel(s.agentModel)).join(", ")||modelLabel(row.agentModel))+
+                (row.kind==="factory"?" plus workspace intake and review.":"."),
             )
           )
             return;
@@ -265,7 +270,7 @@ async function load() {
               brief: brief.value,
               minutes,
             };
-          await api("schedule", { ...lastSchedule, operation: row.id });
+          await api("schedule", { ...lastSchedule, operation: row.id,revision:row.revision });
           await load();
         }),
       );

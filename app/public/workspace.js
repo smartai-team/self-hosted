@@ -214,7 +214,7 @@ function showRuns() {
       " · " +
       (run.feature === "imagine"
         ? "Image provider"
-        : run.agentModel||runtimeName(run.runtime)) +
+        : billingLabel(run.agentModel)||runtimeName(run.runtime)) +
       " · " +
       run.status +
       " · " +
@@ -230,6 +230,12 @@ function showRuns() {
     };
     $("runs").append(button);
   }
+}
+function billingLabel(id){
+  if(!id||!id.includes("/"))return id;
+  if(id.startsWith("extra/"))return id.slice(6)+" · Additional API key";
+  if(id.startsWith("chatgpt/"))return id.slice(8)+" · ChatGPT plan";
+  return id+" · Workspace API key";
 }
 function showAction(box, run, action) {
   const p = action.payload;
@@ -254,6 +260,7 @@ function showAction(box, run, action) {
     ? "Anyone with the link can read this text without signing in.\n\n" + p.body
     : (p.previous ? "Previously every " + p.previous.minutes + " minutes. " : "") +
       "Run every " + p.minutes + " minutes, starting one interval after approval. " +
+      (p.models?.length?"Models used for this run include "+p.models.map(billingLabel).join(", ")+". ":"")+
       "Each run may incur AI charges. Stop it in Work and automations.\n\n" + p.brief;
   box.append(preview);
   for (const approve of [true, false]) {
@@ -281,7 +288,7 @@ async function show(id) {
   box.append(title);
   if(run.operation?.agentModel){
     const model=document.createElement("small");
-    model.textContent=run.operation.name+" · "+run.operation.agentModel+" · Lightweight";
+    model.textContent=run.operation.name+" · "+billingLabel(run.operation.agentModel)+" · Lightweight";
     box.append(model);
   }
   box.scrollIntoView({block:"nearest"});

@@ -304,7 +304,7 @@ function StepEditor(){
    <select value="" onChange={e=>{
     const choice=options.agents.find(a=>a.id===e.target.value)
     if(choice)change(steps.map((s,i)=>i===active?{...s,agent:choice.agent,agentModel:choice.agentModel}:s),active)
-   }}><option value="">Choose an agent…</option>{options.agents.map(a=><option key={a.id} value={a.id}>{a.name} · {a.agentModel||"Workspace default"}</option>)}</select>
+   }}><option value="">Choose an agent…</option>{options.agents.map(a=><option key={a.id} value={a.id}>{a.name} · {options.models.find(m=>m.id===a.agentModel)?.label||(a.agentModel?"Unavailable":"Workspace default")}</option>)}</select>
   </label>}
   <label>Provider and model
    <select id="step-model" aria-describedby="step-model-note" value={step.agentModel||""} onChange={e=>change(steps.map((s,i)=>i===active?{...s,agentModel:e.target.value||undefined}:s),active)}>

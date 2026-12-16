@@ -31,10 +31,10 @@ try{
  await page.locator("#name").fill("Reviewer");
  await page.locator("#slug").fill("reviewer");
  await page.locator("#body").fill("Review the brief");
- const model="anthropic/claude-sonnet-5-5";
+ const model="extra/anthropic/claude-sonnet-5-5";
  await page.selectOption("#agent-model",model);
  await click("Save");
- await page.locator("#entries article").filter({hasText:model}).waitFor();
+ await page.locator("#entries article").filter({hasText:"Additional API key"}).waitFor();
  await page.reload();
  await click("Edit");
  assert.equal(await page.inputValue("#agent-model"),model);
