@@ -36,6 +36,25 @@ class SetupTests(unittest.TestCase):
         self.addCleanup(helper.stop)
         return helper.start()
 
+    def test_companion_accepts_one_authenticated_empty_request_only(self):
+        def request(body='{}', **headers):
+            client = http.client.HTTPConnection(wizard.HOST, self.server.server_port, timeout=3)
+            self.addCleanup(client.close)
+            client.request('POST', '/claude', body, self.headers | headers)
+            return client.getresponse().status
+        self.server.claude = None
+        self.assertEqual(request(), 409)
+        self.server.claude = '/test/claude'
+        self.assertEqual(request(**{'X-Setup': 'wrong'}), 403)
+        self.assertEqual(request(Origin='http://elsewhere.test'), 403)
+        self.assertEqual(request('{"args":["--print"]}'), 409)
+        self.server.state = 'installing'
+        self.assertEqual(request(), 409)
+        self.server.state = 'ready'
+        self.assertEqual(request(), 202)
+        self.assertEqual(request(), 409)
+        self.assertFalse(self.file.exists())
+
     def test_unknown_arguments_cannot_start_setup(self):
         with patch('sys.argv', ['setup.py', '--unknown']), patch.object(wizard, 'docker') as docker:
             with self.assertRaisesRegex(SystemExit, 'Usage'):
@@ -82,6 +101,48 @@ class SetupTests(unittest.TestCase):
         self.assertIn('SAT_AGENT_GEMINI_API_KEY=',text)
         self.assertNotIn('\nANTHROPIC_API_KEY=',text)
         self.assertIn('SAT_GATEWAY_MODEL=openai/gpt-4.1-mini',text)
+
+    def test_interactive_requires_completed_setup(self):
+        self.server.claude='/test/claude'
+        client=http.client.HTTPConnection(wizard.HOST,self.server.server_port,timeout=3)
+        self.addCleanup(client.close)
+        for state,status in [('new',409),('starting',409),('ready',202),('interactive',409)]:
+            self.server.state=state
+            client.request('POST','/interactive','{}',self.headers)
+            result=client.getresponse()
+            self.assertEqual(result.status,status)
+            result.read()
+
+    def test_client_auth_requires_explicit_terminal_selection(self):
+        env = {'ANTHROPIC_API_KEY':'example', 'SAT_OWNER_TOKEN':'private', 'AWS_PROFILE':'other',
+               'CLAUDE_CODE_OAUTH_TOKEN':'private', 'ANTHROPIC_AUTH_TOKEN':'private'}
+        with patch.dict(os.environ, env, clear=True), patch.object(wizard, 'ROOT', self.folder), \
+                patch.object(wizard, 'claude_client', return_value='/bin/claude'), \
+                patch.object(os, 'chdir'), patch.object(os, 'execve') as run:
+            for name in ['SAT_OWNER_TOKEN', 'ANTHROPIC_API_KEY,SAT_OWNER_TOKEN', 'AWS_REGION', 'KEY=value',
+                         'CLAUDE_CODE_OAUTH_TOKEN', 'ANTHROPIC_AUTH_TOKEN']:
+                with patch('sys.argv', ['setup.py', '--claude-chat', '--client-env', name]), self.assertRaises(SystemExit):
+                    wizard.main()
+            with patch('sys.argv', ['setup.py', '--claude', '--client-env', 'ANTHROPIC_API_KEY']):
+                wizard.main()
+            run.assert_called_once_with('/bin/claude', ['/bin/claude'], {'ANTHROPIC_API_KEY':'example'})
+            with patch('sys.argv', ['setup.py', '--claude-chat', '--client-env', 'AWS_PROFILE']), patch.object(wizard,'open_panel') as panel:
+                wizard.main()
+                panel.assert_called_once_with(self.folder, '/bin/claude', ['AWS_PROFILE'])
+
+    def test_terminal_only_no_secrets_or_arguments(self):
+        env = {'HOME':'/safe', 'SAT_OWNER_TOKEN':'private', 'ANTHROPIC_API_KEY':'private',
+               'CLAUDE_CODE_OAUTH_TOKEN':'private', 'OPENAI_API_KEY':'private'}
+        with patch.dict(os.environ, env, clear=True), patch.object(os,'chdir') as cd, patch.object(os,'execve') as run:
+            wizard.launch_claude(self.folder, '/bin/claude')
+            cd.assert_called_once_with(self.folder / 'workspace')
+            run.assert_called_once_with('/bin/claude', ['/bin/claude'], {'HOME':'/safe'})
+            shared = self.folder / 'workspace'
+            shared.rmdir()
+            shared.symlink_to(self.folder)
+            with self.assertRaises(SystemExit):
+                wizard.launch_claude(self.folder, '/bin/claude')
+            self.assertEqual(run.call_count, 1)
 
     def request(self, path='/install', headers=None):
         client = http.client.HTTPConnection(wizard.HOST, self.server.server_port, timeout=3)

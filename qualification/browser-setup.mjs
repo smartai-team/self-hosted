@@ -23,6 +23,7 @@ app.check_key = lambda k, model: 'key' if k.endswith('bad') else None
 attempts = iter([False, True])
 app.launch = lambda project, endpoint, compose: next(attempts)
 with app.Setup(Path(sys.argv[1]), "unix:///test") as server:
+    server.claude = "/test/claude"
     print(server.origin + '/#' + server.token, flush=True)
     server.serve_forever()
 `, dir], {stdio:["ignore","pipe","inherit"]});
@@ -120,8 +121,11 @@ try {
   await owner.emulateMedia({colorScheme:"light"});
   await theme(owner,"light");
   assert.deepEqual(errors, []);
+  await page.locator("#companion summary").click();
+  await page.locator("#open-claude").click();
+  await page.getByText("Continue in Terminal",{exact:true}).waitFor();
   assert.equal(await readFile(join(dir, ".env"), "utf8"), text);
-  console.log("Setup, key retry, owner authentication and Lightweight Chat passed");
+  console.log("Setup, Claude Code handoff, key retry, owner authentication and Lightweight Chat passed");
 } finally {
   child.kill();
   await browser?.close();
