@@ -56,16 +56,6 @@
         <button type="button" id="keep-running" autofocus>Keep running</button>
         <button type="button" id="confirm-restart">Restart now</button>
       </dialog>
-      <section id="client-panel" hidden>
-        <details id="client-controls">
-          <summary>Interactive client</summary>
-          <p>This opens your installed Claude Code client with your local permissions. A local helper relays keystrokes and screen output. The workspace server receives no terminal transcript. Scheduled jobs cannot use this session.</p>
-          <p>Start a session in setup or run <code>python3 -I deploy/setup.py --claude-chat</code> from your installation folder. Pair only your own tab. Check the client’s permission mode before typing.</p>
-          <button type="button" id="attach-client">Open interactive client</button>
-          <p id="client-status" role="status"></p>
-          <div id="client-screen"></div>
-        </details>
-      </section>
       <section id="workspace" hidden>
         <div class="heading">
           <h1 id="workspace-title">Chat</h1>

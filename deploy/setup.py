@@ -8,7 +8,6 @@ import os
 from pathlib import Path
 import re
 import secrets
-import shutil
 import socket
 import subprocess
 import sys
@@ -111,18 +110,6 @@ def launch(project, endpoint, compose=FULL):
     return False
 
 
-def claude_client(folder):
-    # No shell, no browser-supplied program, flags, prompts, or credentials.
-    # Resolve only absolute PATH directories outside the installation.
-    if not sys.stdin.isatty() or not sys.stdout.isatty():
-        return None
-    dirs = [p for p in os.get_exec_path() if os.path.isabs(p)]
-    exe = shutil.which("claude", path=os.pathsep.join(dirs)) if dirs else None
-    if not exe or Path(exe).resolve().is_relative_to(folder.resolve()):
-        return None
-    return str(Path(exe).resolve())
-
-
 def shared_folder(folder):
     shared = folder / 'workspace'
     try:
@@ -143,44 +130,11 @@ def shared_folder(folder):
     return shared
 
 
-# The browser cannot request credentials from the installer shell. Owners may
-# explicitly pass selected names to the native client from their own terminal.
-CLIENT_AUTH = frozenset("""
-ANTHROPIC_API_KEY
-CLAUDE_CODE_USE_BEDROCK AWS_PROFILE AWS_REGION AWS_ACCESS_KEY_ID
-AWS_SECRET_ACCESS_KEY AWS_SESSION_TOKEN AWS_BEARER_TOKEN_BEDROCK
-CLAUDE_CODE_USE_VERTEX CLOUD_ML_REGION ANTHROPIC_VERTEX_PROJECT_ID
-GOOGLE_APPLICATION_CREDENTIALS CLAUDE_CODE_USE_FOUNDRY ANTHROPIC_FOUNDRY_RESOURCE
-ANTHROPIC_FOUNDRY_API_KEY AZURE_TENANT_ID AZURE_CLIENT_ID AZURE_CLIENT_SECRET
-""".split())
-
-
-def launch_claude(folder, executable, client_env=()):
-    try:
-        shared = shared_folder(folder)
-    except OSError:
-        sys.exit('Use a writable local workspace directory without symbolic links.')
-    # Replace this installer with the official interactive client. Authentication,
-    # input, approvals and output use the user-controlled terminal.
-    os.chdir(shared)
-    # Never read installer .env or copy the full parent environment.
-    if not set(client_env) <= CLIENT_AUTH:
-        sys.exit('Unsupported client variable name.')
-    allow = {"HOME", "PATH", "USER", "LOGNAME", "SHELL", "TERM", "COLORTERM",
-             "TERM_PROGRAM", "LANG", "LC_ALL", "LC_CTYPE", "TMPDIR", "TZ",
-             "XDG_CONFIG_HOME", "XDG_DATA_HOME", "XDG_RUNTIME_DIR", "DISPLAY",
-             "WAYLAND_DISPLAY", "DBUS_SESSION_BUS_ADDRESS", "CLAUDE_CONFIG_DIR"} | set(client_env)
-    print("AI answers can be wrong, incomplete, misleading or outdated. "
-          "Check facts independently before relying on them.", file=sys.stderr, flush=True)
-    os.execve(executable, [executable], {k: v for k, v in os.environ.items() if k in allow})
-
-
 class Setup(HTTPServer):
     def __init__(self, folder, endpoint):
         super().__init__((HOST, 0), Request)
         self.origin = f'http://{HOST}:{self.server_port}'
         self.folder = folder
-        self.claude = claude_client(folder)
         self.endpoint = endpoint
         self.project = None
         self.model = None
@@ -258,15 +212,7 @@ class Request(BaseHTTPRequestHandler):
                 self.headers.get('Content-Type') != 'application/json' or time.monotonic() >= s.deadline):
             return self.reply(403)
         if self.path == '/status':
-            return self.reply(200, json.dumps({'state': s.state, 'claude': bool(s.claude), 'model': s.model, 'providers': providers.options() if s.state == 'new' else []}).encode())
-        if self.path in ('/claude','/interactive'):
-            if self.path == '/interactive' and s.state != 'ready':
-                return self.reply(409)
-            if (not s.claude or s.state not in ('new', 'ready') or self.headers.get('Transfer-Encoding')
-                    or self.headers.get_all('Content-Length') != ['2'] or self.rfile.read(2) != b'{}'):
-                return self.reply(409)
-            s.state = 'companion' if self.path=='/claude' else 'interactive'
-            return self.reply(202, b'{}')
+            return self.reply(200, json.dumps({'state': s.state, 'model': s.model, 'providers': providers.options() if s.state == 'new' else []}).encode())
         if self.path == '/retry' and s.state == 'failed':
             s.start(s.project)
             return self.reply(202, b'{}')
@@ -315,28 +261,9 @@ class Request(BaseHTTPRequestHandler):
         self.reply(202, b'{}')
 
 
-def open_panel(folder, executable, client_env=()):
-    spec = importlib.util.spec_from_file_location('local_panel', ROOT / 'deploy/interactive.py')
-    module = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(module)
-    return module.run(lambda: launch_claude(folder, executable, client_env))
-
-
 def main():
-    if sys.argv[1:2] in (['--claude'], ['--claude-chat']):
-        names = ()
-        if sys.argv[2:]:
-            if len(sys.argv) != 4 or sys.argv[2] != '--client-env':
-                sys.exit('Use --client-env followed by comma-separated variable names only.')
-            names = sys.argv[3].split(',')
-            if not set(names) <= CLIENT_AUTH or not all(os.environ.get(k) for k in names):
-                sys.exit('Unsupported or unset client variable. Pass only names, never values.')
-        executable = claude_client(ROOT)
-        if not executable:
-            sys.exit('Install Claude Code and run this command in your terminal.')
-        if sys.argv[1] == '--claude-chat':
-            return open_panel(ROOT, executable, names)
-        return launch_claude(ROOT, executable, names)
+    if sys.argv[1:] not in ([], ['--resume']):
+        sys.exit('Usage: python3 -I deploy/setup.py [--resume]')
     path = ROOT / '.env'
     project = None
     if sys.argv[1:] == ['--resume']:
@@ -381,14 +308,10 @@ def main():
               flush=True)
         # A text-mode browser can block the request loop until it exits.
         threading.Thread(target=webbrowser.open, args=(url,), daemon=True).start()
-        while time.monotonic() < server.deadline and server.state not in ('companion','interactive'):
+        while time.monotonic() < server.deadline:
             server.handle_request()
         if server.state == 'new':
             sys.exit('Setup link expired. Run python3 -I deploy/setup.py to try again.')
-    if server.state == 'interactive':
-        return open_panel(ROOT,server.claude)
-    if server.state == 'companion':
-        launch_claude(ROOT, server.claude)
 
 
 if __name__ == '__main__':

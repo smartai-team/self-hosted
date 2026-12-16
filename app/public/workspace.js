@@ -424,20 +424,6 @@ function updateActionControl() {
 }
 
 const route = location.pathname.slice(1);
-if(route==="chat"&&location.protocol==="http:"&&location.hostname==="127.0.0.1"&&window.top===window){
-  $("client-panel").hidden=false;
-  $("attach-client").onclick=async()=>{
-    const frame=document.createElement("iframe");
-    frame.title="Local interactive client";
-    frame.setAttribute("sandbox","allow-scripts allow-same-origin");
-    frame.src="http://127.0.0.1:3781/";
-    frame.className="interactive-frame";
-    frame.height="540";
-    if($("client-screen").childElementCount && !await window.satConfirm("Opening another panel closes your current session. Continue?"))return;
-    $("client-screen").replaceChildren(frame);
-    $("client-status").textContent="If Pair does not appear, check Terminal and open the client again.";
-  };
-}
 $("composer-tab").onclick = () => { showHistory = false; showRuns(); };
 $("history-tab").onclick = () => { showHistory = true; showRuns(); };
 const selected = ["chat","build","imagine","factory"].includes(route) ? route : "chat";
