@@ -107,11 +107,13 @@ class SetupTests(unittest.TestCase):
             result.read()
 
     def test_client_auth_requires_explicit_terminal_selection(self):
-        env = {'ANTHROPIC_API_KEY':'example', 'SAT_OWNER_TOKEN':'private', 'AWS_PROFILE':'other'}
+        env = {'ANTHROPIC_API_KEY':'example', 'SAT_OWNER_TOKEN':'private', 'AWS_PROFILE':'other',
+               'CLAUDE_CODE_OAUTH_TOKEN':'private', 'ANTHROPIC_AUTH_TOKEN':'private'}
         with patch.dict(os.environ, env, clear=True), patch.object(wizard, 'ROOT', self.folder), \
                 patch.object(wizard, 'claude_client', return_value='/bin/claude'), \
                 patch.object(os, 'chdir'), patch.object(os, 'execve') as run:
-            for name in ['SAT_OWNER_TOKEN', 'ANTHROPIC_API_KEY,SAT_OWNER_TOKEN', 'AWS_REGION', 'KEY=value']:
+            for name in ['SAT_OWNER_TOKEN', 'ANTHROPIC_API_KEY,SAT_OWNER_TOKEN', 'AWS_REGION', 'KEY=value',
+                         'CLAUDE_CODE_OAUTH_TOKEN', 'ANTHROPIC_AUTH_TOKEN']:
                 with patch('sys.argv', ['setup.py', '--claude-chat', '--client-env', name]), self.assertRaises(SystemExit):
                     wizard.main()
             with patch('sys.argv', ['setup.py', '--claude', '--client-env', 'ANTHROPIC_API_KEY']):

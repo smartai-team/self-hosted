@@ -146,7 +146,7 @@ def shared_folder(folder):
 # The browser cannot request credentials from the installer shell. Owners may
 # explicitly pass selected names to the native client from their own terminal.
 CLIENT_AUTH = frozenset("""
-ANTHROPIC_API_KEY ANTHROPIC_AUTH_TOKEN CLAUDE_CODE_OAUTH_TOKEN
+ANTHROPIC_API_KEY
 CLAUDE_CODE_USE_BEDROCK AWS_PROFILE AWS_REGION AWS_ACCESS_KEY_ID
 AWS_SECRET_ACCESS_KEY AWS_SESSION_TOKEN AWS_BEARER_TOKEN_BEDROCK
 CLAUDE_CODE_USE_VERTEX CLOUD_ML_REGION ANTHROPIC_VERTEX_PROJECT_ID
