@@ -6,6 +6,7 @@ import os
 from pathlib import Path
 import tempfile
 import threading
+import time
 import unittest
 from unittest.mock import patch
 
@@ -54,6 +55,29 @@ class SetupTests(unittest.TestCase):
         self.assertEqual(request(), 409)
         self.assertFalse(self.file.exists())
 
+    def test_host_folder_before_compose(self):
+        shared = self.folder / 'workspace'
+        self.server.start_stack()
+        self.stack.assert_called_once()
+        self.assertEqual(shared.stat().st_mode & 0o777, 0o755)
+        shared.chmod(0o700)
+        (shared / 'brief.md').write_text('preserve')
+        self.server.start_stack()
+        self.assertEqual(shared.stat().st_mode & 0o777, 0o700)
+        self.assertEqual((shared / 'brief.md').read_text(), 'preserve')
+        with patch.object(os, 'access', return_value=False):
+            self.server.start_stack()
+        self.assertEqual(self.stack.call_count, 2)
+        self.assertEqual(self.server.state, 'failed')
+
+    def test_unreadable_container_mount_does_not_report_ready(self):
+        module = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(module)
+        with patch.object(module, 'docker', side_effect=['', OSError()]) as command:
+            self.assertFalse(module.launch('project','unix:///test'))
+            self.assertIn('exec', command.call_args.args[0])
+            self.assertIn('workspace', command.call_args.args[0])
+
     def test_terminal_only_no_secrets_or_arguments(self):
         env = {'HOME':'/safe', 'SAT_OWNER_TOKEN':'private', 'ANTHROPIC_API_KEY':'private',
                'CLAUDE_CODE_OAUTH_TOKEN':'private', 'OPENAI_API_KEY':'private'}
@@ -74,6 +98,11 @@ class SetupTests(unittest.TestCase):
         client.request('POST', path, json.dumps(self.data), self.headers | (headers or {}))
         response = client.getresponse()
         content = response.read()
+        if response.status == 202:
+            deadline = time.monotonic() + 3
+            while self.server.state == 'starting' and time.monotonic() < deadline:
+                time.sleep(.01)
+            self.assertNotEqual(self.server.state, 'starting')
         for secret in (self.data['key'], self.data['password'], self.server.token):
             if secret: self.assertNotIn(secret.encode(), content)
         return response.status, content

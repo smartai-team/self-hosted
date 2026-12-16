@@ -83,8 +83,15 @@ def docker(args, timeout=20):
 
 
 def launch(project, endpoint, compose=FULL):
-    docker(['docker', '--host', endpoint, 'compose', '--env-file', '.env', '-f', compose,
-            '--project-name', project, 'up', '--build', '-d'], 1800)
+    command = ['docker', '--host', endpoint, 'compose', '--env-file', '.env', '-f', compose,
+               '--project-name', project]
+    docker(command + ['up', '--build', '-d'], 1800)
+    try:
+        docker(command + ['exec', '-T', 'workspace', 'node', '-e',
+                         "const fs=require('node:fs');fs.accessSync('/agent-workspace',fs.constants.R_OK|fs.constants.X_OK)"])
+    except (OSError, subprocess.SubprocessError):
+        print('Check the workspace container and read access to workspace/ for its node user.', file=sys.stderr)
+        return False
     for _ in range(60):
         conn = http.client.HTTPConnection(HOST, PORT, timeout=2)
         try:
@@ -112,13 +119,31 @@ def claude_client(folder):
     return str(Path(exe).resolve())
 
 
-def launch_claude(folder, executable):
+def shared_folder(folder):
     shared = folder / 'workspace'
-    if shared.is_symlink():
-        sys.exit('Use a local workspace directory, not a symbolic link.')
-    shared.mkdir(mode=0o700, exist_ok=True)
-    if shared.resolve() != folder.resolve() / 'workspace':
-        sys.exit('Check the local workspace directory.')
+    try:
+        # Create the bind source as the installer user before Docker can create
+        # a root-owned directory. The container reads it as a different UID.
+        shared.mkdir(mode=0o755)
+    except FileExistsError:
+        pass  # Preserve permissions and contents on every existing directory.
+    else:
+        fd = os.open(shared, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW)
+        try:
+            os.fchmod(fd, 0o755)
+        finally:
+            os.close(fd)
+    if (shared.is_symlink() or not shared.is_dir() or shared.resolve() != folder.resolve() / 'workspace'
+            or not os.access(shared, os.R_OK | os.W_OK | os.X_OK)):
+        raise OSError('Check the local workspace directory.')
+    return shared
+
+
+def launch_claude(folder, executable):
+    try:
+        shared = shared_folder(folder)
+    except OSError:
+        sys.exit('Use a writable local workspace directory without symbolic links.')
     # Replace this installer with the official interactive client. Authentication,
     # input, tool approvals and output stay in the terminal and the client.
     os.chdir(shared)
@@ -163,6 +188,11 @@ class Setup(HTTPServer):
 
     def start_stack(self):
         try:
+            try:
+                shared_folder(self.folder)
+            except OSError:
+                print('Check that workspace/ is a writable local directory without symbolic links.', file=sys.stderr)
+                raise
             ok = launch(self.project, self.endpoint, self.compose)
         except Exception:
             ok = False
