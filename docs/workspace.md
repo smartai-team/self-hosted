@@ -2,11 +2,49 @@
 
 [Back to Smart AI Teams](../README.md) · [Installation](#install) · [Work and automations](#work-and-automations) · [Development](#development-and-qualification) · [Agent Computer](#agent-computer)
 
-Run an owner-operated workspace for Chat, Build, Imagine, and Factories on your own server. You supply the server and an OpenAI API key with access to the text and image models. Model providers bill your account for usage.
+Run an owner-operated workspace for Chat, Build, Imagine, and Factories on your own server. You supply the server and a [provider API key](direct.md) or an eligible ChatGPT plan. Image generation requires an OpenAI API key. Model providers bill your account for usage.
 
 See [Lightweight without gateways](direct.md) for a single-container install, model picker, project sandbox and OAuth setup. The following instructions cover the three-harness deployment.
 
 ## Install
+
+### Local browser setup
+
+For a fresh local installation, use [Quick start](../README.md#quick-start). The setup page listens only on the loopback interface and requires the private link printed by the installer. Keep that link private. It expires after 15 minutes. If setup expires before saving, run `python3 -I deploy/setup.py` in the same folder.
+
+Select a provider before pasting its API key. Switching providers clears the key. Never paste subscription tokens. Setup reads model metadata from your provider or [key information](https://openrouter.ai/docs/api/api-reference/api-keys/get-current-key) from OpenRouter. It sends no prompt. You still need permission and credit for the first chat. OpenRouter routes requests to upstream providers and its key check does not verify access to a specific model.
+
+Each API-key choice sets the same initial model for Lightweight, OpenClaw and Hermes. Switching models later in Settings changes Lightweight only. Gateway models stay pinned to the installation choice. A custom OpenClaw policy is preserved. If it conflicts with the requested model, inspect it before retrying. Model access, tool support and usage charges depend on your account and runtime. The appearance switch defaults to **System** and follows your device. Choose **Light** or **Dark** to override it. **Open Chat** carries the choice into the workspace. Change it under **Settings → Appearance**.
+
+The local `.env` file holds the provider key, local service credentials, a unique Compose project name and a salted password verifier. Protect this file and your Docker account. For this setup, sign in as **owner** with the password you chose, including where clients ask for an owner token. The verifier itself cannot sign you in. There is no hosted password reset. Preserve the project name when moving or restoring the installation to reconnect its volumes.
+
+If Docker fails after saving, keep the file and choose **Retry startup**. After closing setup, check that your original local Docker context is active and run `python3 -I deploy/setup.py --resume` in the installation folder. This ignores shell overrides for credentials and project names. If the workspace takes longer than expected, check `docker compose ps` and revisit [Chat](http://127.0.0.1:3780/chat). Do not delete the volumes. An existing install can keep using its original credentials and Compose command.
+
+### ChatGPT plan
+
+For a fresh installation on this computer, choose **ChatGPT plan**, then **Start workspace**. Open Chat, authenticate as the local owner and choose **Continue with ChatGPT**. Authorize usage on OpenAI’s site, then pick an available model and save. This uses [Sign in with ChatGPT](https://developers.openai.com/siwc/token-sharing-open-source/) for all three runtimes. Lightweight is selected initially. Switch to OpenClaw or Hermes in Settings and save the model you want. There is no Codex CLI session import or image generation through this connection.
+
+The local workspace handles authorization. Each bundled gateway uses its own private connection to the workspace and receives no OpenAI access or refresh token. During a run, the gateway sends model requests, including relevant context and tool results, back to the workspace for forwarding to OpenAI. Disconnecting applies to all three runtimes. Earlier Lightweight-only preview installs retain their original services when resumed. The installer never overwrites an existing `.env`.
+
+Eligible requests, including agent and scheduled work, can consume your plan or credits. [Manage usage](https://chatgpt.com/settings/usage) in ChatGPT. The connection binds to one account per installation. Go to **Settings** to reconnect that same account or disconnect it. Disconnect stops new plan requests. Existing provider work may finish. If remote revocation fails, disconnect the app in ChatGPT settings too.
+
+This flow requires the local 127.0.0.1 URL and cookies. The workspace saves encrypted session data in its database. Protect the installation key in the private `.env` separately from volume backups. Keep the original key when restoring on the same host. Never share a configured volume or clone an account registration onto another host. Do not paste subscription credentials into an API key field.
+
+### Agent providers
+
+When creating a new installation, expand **Connect more providers for agents**. Paste each additional key only in its own field. Setup checks one catalog model per additional provider (OpenRouter checks the key). Other models may require different permissions. For an existing full Compose installation, add the appropriate variables to your private `.env` and recreate the workspace service. The agent-only variables are `SAT_AGENT_OPENAI_API_KEY`, `SAT_AGENT_ANTHROPIC_API_KEY`, `SAT_AGENT_GEMINI_API_KEY`, `SAT_AGENT_MOONSHOT_API_KEY`, `SAT_AGENT_XAI_API_KEY`, `SAT_AGENT_ZAI_API_KEY` and `SAT_AGENT_OPENROUTER_API_KEY`. These keys stay in the workspace service. Each model choice identifies the workspace or additional key used. If you remove an additional key, SAT will never switch the assignment to a workspace key for the same model. Choose ChatGPT plan as the primary connection if you want to use both a subscription and additional API providers.
+
+1. In **Agents**, create a role and select **Provider and model**. A specific selection runs through Lightweight and replies directly. Workspace default preserves the existing handoff to the main agent.
+2. In **Chat**, use **Chat with** to send a fresh brief to a saved agent. Main chat memory and edit permissions do not carry over.
+3. In **Workflows** or **Factories**, copy a saved role and model or select a model per step. Enter instructions for each step. A copy is independent of future edits to the agent. The workspace default handles Factory intake and evaluation.
+
+Review choices before sharing sensitive data. The selected providers may receive the brief, instructions, shared guidance, tool results and prior steps. Each key can incur charges, including on scheduled runs. Stop a schedule before changing its provider assignments. Removing a key blocks the affected work. Disconnecting a plan stops plan requests, while independently authorized API keys remain active.
+
+### Sharing local files
+
+Save a file such as `brief.md` in `workspace/` and type `/file brief.md` in Chat. Keep the checkout inside a private parent directory. Setup creates a new `workspace/` directory with mode 0755 so the container can traverse its read-only mount. It preserves existing directory permissions. On Linux, make sure the installer user can write there and the container user can read the specific files you share. Files shared with an agent can be sent to that agent’s provider.
+
+### Manual or remote installation
 
 Install Docker Engine 25 or later, Compose 2.20.2 or later, and OpenSSL. Compose waits for both agent gateways to become ready on first startup. Run the following command from the repository root.
 

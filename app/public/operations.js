@@ -20,7 +20,15 @@ if(preset){
   const link=document.createElement("a");link.href="/factory";link.textContent="Run the built-in Factory";$("work-context").append(" ",link);
  }
 }
-const visualSteps=category==="workflows"||category==="factories";
+const visualSteps=["workflows","factories","automations","operations"].includes(category);
+const modelLabel=id=>!id?"Workspace default":id.startsWith("extra/")?
+  id.slice(6)+" · Additional API key":id.startsWith("chatgpt/")?
+  id.slice(8)+" · ChatGPT plan":id+" · Workspace API key";
+function chooseModel(id=""){
+  const picker=$("agent-model");
+  if(id&&![...picker.options].some(o=>o.value===id))picker.add(new Option(id+" · unavailable",id));
+  picker.value=id;
+}
 let editing;
 let newEntryID = crypto.randomUUID();
 async function api(action, payload) {
@@ -54,8 +62,10 @@ function configure() {
       : kind === "connector"
         ? "Configured connector name"
         : "Delegate role";
+  $("agent-choice").hidden=kind!=="delegation";
   $("slug-label").hidden = !["skill", "delegation", "connector"].includes(kind);
-  $("body-label").hidden = visualSteps || ["skill", "connector"].includes(kind);
+  $("step-fields").disabled=$("step-fields").hidden=!visualSteps||!["workflow","factory"].includes(kind);
+  $("body-label").hidden = !$("step-fields").hidden || ["skill", "connector"].includes(kind);
   $("due-label").hidden = kind !== "task";
   $("state-label").hidden = kind !== "task";
   $("publish-label").hidden = kind !== "artifact";
@@ -112,7 +122,7 @@ function value() {
   if (kind === "connector") return { kind, name, connector: $("slug").value };
   if (kind === "skill") return { kind, name, skill: $("slug").value };
   if (kind === "delegation")
-    return { kind, name, agent: $("slug").value, instructions: body };
+    return { kind, name, agent: $("slug").value, instructions: body, agentModel:$("agent-model").value||undefined };
   if (kind === "pulse") return { kind, name, instructions: body };
   if (kind === "artifact")
     return { kind, name, body, published: $("published").checked };
@@ -149,7 +159,7 @@ function button(text, fn) {
 }
 function edit(row) {
   editing = row;
-  if(visualSteps){$("steps-json").value=JSON.stringify(row.steps);window.dispatchEvent(new CustomEvent("sat:steps",{detail:row.steps}));}
+  if(visualSteps){$("steps-json").value=JSON.stringify(row.steps||[]);window.dispatchEvent(new CustomEvent("sat:steps",{detail:row.steps}));}
   $("kind").value = row.kind;
   $("kind").disabled = true;
   configure();
@@ -161,6 +171,7 @@ function edit(row) {
     row.body ??
     row.instructions ??
     "";
+  chooseModel(row.agentModel);
   $("slug").value = row.skill ?? row.agent ?? row.connector ?? "";
   if (row.dueAt) {
     const date = new Date(row.dueAt);
@@ -178,6 +189,11 @@ async function load() {
     return;
   }
   const data = await api("");
+  const previous=$("agent-model").value;
+  $("agent-model").replaceChildren(new Option("Workspace default",""),...(data.agentModels||[]).map(m=>new Option(m.label,m.id)));
+  chooseModel(previous);
+  window.satAgentOptions={models:data.agentModels||[],agents:data.entries.filter(e=>e.kind==="delegation")};
+  window.dispatchEvent(new Event("sat:agent-options"));
   $("entries").replaceChildren();
   $("timers").replaceChildren();
   for (const row of data.entries) {
@@ -196,13 +212,13 @@ async function load() {
       }),
     );
     if(row.kind==="delegation"){
-      const role=document.createElement("p");role.textContent="@"+row.agent+" · "+row.instructions;title.after(role);
+      const role=document.createElement("p");role.textContent="@"+row.agent+" · "+modelLabel(row.agentModel)+" · "+row.instructions;title.after(role);
     }
     if(row.kind==="factory" || row.kind==="workflow"){
       const list=document.createElement("ol");
       for(const step of row.steps){
         const li=document.createElement("li");
-        li.textContent=step.name+" · @"+step.agent;
+        li.textContent=step.name+" · @"+step.agent+" · "+modelLabel(step.agentModel);
         list.append(li);
       }
       title.after(list);
@@ -228,7 +244,7 @@ async function load() {
         button("Run now", async () => {
           if (!lastRun || lastRun.brief !== brief.value)
             lastRun = { id: crypto.randomUUID(), brief: brief.value };
-          const run = await api("run", { ...lastRun, operation: row.id });
+          const run = await api("run", { ...lastRun, operation: row.id, revision:row.revision });
           location.assign("/?run=" + run.id);
         }),
         interval,
@@ -237,7 +253,9 @@ async function load() {
             !await window.satConfirm(
               "Run this brief every " +
                 interval.value +
-                " minutes using your provider account?",
+                " minutes? Each run may use plan credits or incur API charges. " +
+                (row.steps?.map(s=>modelLabel(s.agentModel)).join(", ")||modelLabel(row.agentModel))+
+                (row.kind==="factory"?" plus workspace intake and review.":"."),
             )
           )
             return;
@@ -252,7 +270,7 @@ async function load() {
               brief: brief.value,
               minutes,
             };
-          await api("schedule", { ...lastSchedule, operation: row.id });
+          await api("schedule", { ...lastSchedule, operation: row.id,revision:row.revision });
           await load();
         }),
       );

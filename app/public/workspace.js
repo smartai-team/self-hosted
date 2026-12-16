@@ -110,20 +110,54 @@ $("confirm-restart").onclick = async () => {
     await load();
   }
 };
+$("connect-plan").onclick=async event=>{
+  event.target.disabled=true;
+  try { location.assign((await api("/api/plan/begin",{})).url); }
+  catch(error){ report(error); event.target.disabled=false; }
+};
+$("disconnect-plan").onclick=async event=>{
+  event.target.disabled=true;
+  try {
+    const result=await api("/api/plan/disconnect",{});
+    await load();
+    $("status").textContent=result.revoked ? "Disconnected." :
+      "Disconnected locally. Revocation was not confirmed. Check connected apps in ChatGPT settings.";
+  }catch(error){report(error)}
+  finally{event.target.disabled=false}
+};
+$("plan-ok").onclick=()=>$("plan-welcome").close();
 async function load() {
   state = await api(["build","imagine"].includes(route) ? "/api/workspace?feature="+route : "/api/workspace");
   listRestarts();
-  const setup = !state.runtime || (state.runtime==="lightweight"&&!state.direct.models.some(m=>m.id===state.modelId&&m.configured)) || location.pathname === "/settings";
+  const setup = !state.runtime || ((state.plan||state.runtime==="lightweight")&&!state.direct.models.some(m=>m.id===state.modelId&&m.configured)) || location.pathname === "/settings";
   $("setup").hidden = !setup;
   $("workspace").hidden = setup || route === "dashboard";
+  $("plan-badge").hidden=!state.plan?.connected;
   if (!setup && route === "dashboard") return;
+  if(state.plan && setup) {
+    const connected=state.plan.connected;
+    const outcome=new URLSearchParams(location.search).get("plan");
+    if(outcome)history.replaceState(null,"",location.pathname);
+    $("setup-title").textContent="Connect your ChatGPT plan";
+    $("plan").hidden=false;
+    $("disconnect-plan").hidden=!connected;
+    $("connect-plan").textContent=connected?"Reconnect ChatGPT":"Continue with ChatGPT";
+    $("runtime-form").hidden=!connected;
+    $("plan-notice").textContent=connected?
+      "Using ChatGPT plan. Eligible requests, including scheduled runs, use your plan or credits.":
+      "Sign in to use your ChatGPT plan or credits. Then choose a runtime and model.";
+    if(outcome==="failed") $("status").textContent="Connection failed. Check plan access and sign in again with the original account.";
+    if(!connected)return;
+    if(outcome==="welcome") $("plan-welcome").showModal();
+  }
   if (setup) {
-    $("setup-title").textContent = state.runtime
+    $("setup-title").textContent = state.plan ? "ChatGPT plan" : state.runtime
       ? "Runtime settings"
       : "Choose your runtime";
     const choices = $("choices");
     choices.querySelectorAll("label").forEach((e) => e.remove());
     for (const option of state.options) {
+      if(state.plan && !option.configured)continue;
       const label = document.createElement("label");
       const input = document.createElement("input");
       input.type = "radio";
@@ -131,7 +165,7 @@ async function load() {
       input.value = option.id;
       input.required = true;
       input.disabled = !option.configured;
-      input.checked = option.id === state.runtime;
+      input.checked = option.id === state.runtime || Boolean(!state.runtime && state.plan && option.id==="lightweight");
       label.append(input, option.label);
       const info = document.createElement("small");
       info.textContent =
@@ -144,19 +178,20 @@ async function load() {
       choices.append(label);
     }
     const picker=$("direct-model");
-    picker.replaceChildren(...state.direct.models.map(({id,configured})=>{
-      const option=new Option(id+(configured?"":" · key required"),id);
+    picker.replaceChildren(...state.direct.models.map(({id,configured,label})=>{
+      const option=new Option((label||id)+(configured?"":" · key required"),id);
       option.disabled=!configured;
       return option;
     }));
+    if(state.plan)$("direct-label").querySelector("small").textContent="Your selected runtime sends workspace context to OpenAI. Eligible requests use your ChatGPT plan or credits.";
     picker.value=state.direct.models.some(m=>m.id===state.modelId&&m.configured)?state.modelId:state.direct.initial||"";
-    choices.onchange=()=>{$("direct-label").hidden=choices.querySelector("input:checked")?.value!=="lightweight"};
+    choices.onchange=()=>{$("direct-label").hidden=!state.plan && choices.querySelector("input:checked")?.value!=="lightweight"};
     choices.onchange();
     return;
   }
   if(state.runtime==="lightweight"&&state.modelId)await memory.refresh();
   updateActionControl();
-  $("active").textContent = state.runtime==="lightweight" ? state.modelId||state.direct.initial : runtimeName(state.runtime);
+  $("active").textContent = state.plan ? runtimeName(state.runtime)+" · "+state.modelId : state.runtime==="lightweight" ? state.modelId||state.direct.initial : runtimeName(state.runtime);
   showRuns();
 }
 function showRuns() {
@@ -179,7 +214,7 @@ function showRuns() {
       " · " +
       (run.feature === "imagine"
         ? "Image provider"
-        : runtimeName(run.runtime)) +
+        : billingLabel(run.agentModel)||runtimeName(run.runtime)) +
       " · " +
       run.status +
       " · " +
@@ -195,6 +230,12 @@ function showRuns() {
     };
     $("runs").append(button);
   }
+}
+function billingLabel(id){
+  if(!id||!id.includes("/"))return id;
+  if(id.startsWith("extra/"))return id.slice(6)+" · Additional API key";
+  if(id.startsWith("chatgpt/"))return id.slice(8)+" · ChatGPT plan";
+  return id+" · Workspace API key";
 }
 function showAction(box, run, action) {
   const p = action.payload;
@@ -219,6 +260,7 @@ function showAction(box, run, action) {
     ? "Anyone with the link can read this text without signing in.\n\n" + p.body
     : (p.previous ? "Previously every " + p.previous.minutes + " minutes. " : "") +
       "Run every " + p.minutes + " minutes, starting one interval after approval. " +
+      (p.models?.length?"Models used for this run include "+p.models.map(billingLabel).join(", ")+". ":"")+
       "Each run may incur AI charges. Stop it in Work and automations.\n\n" + p.brief;
   box.append(preview);
   for (const approve of [true, false]) {
@@ -244,6 +286,11 @@ async function show(id) {
   const title = document.createElement("h2");
   title.textContent = run.prompt;
   box.append(title);
+  if(run.operation?.agentModel){
+    const model=document.createElement("small");
+    model.textContent=run.operation.name+" · "+billingLabel(run.operation.agentModel)+" · Lightweight";
+    box.append(model);
+  }
   box.scrollIntoView({block:"nearest"});
   if (run.feature === "build") {
     showBuild(box, run, state, api, (next) => {
@@ -265,7 +312,12 @@ async function show(id) {
     await load();
     return;
   }
-  $("status").textContent = run.error || "Complete";
+  $("status").textContent = run.error==="CHATGPT_USAGE_LIMIT" ? "Usage paused. Check Manage usage, then reconnect ChatGPT in Settings to resume." :
+    run.error==="CHATGPT_USAGE_UNAVAILABLE" ? "ChatGPT usage could not be checked. Try later." :
+    run.error==="CHATGPT_ACCOUNT_INELIGIBLE" ? "ChatGPT plan use is unavailable for this account or workspace." :
+    run.error==="CHATGPT_UNSUPPORTED_REQUEST" ? "This request uses a capability unavailable on your ChatGPT plan." :
+    run.error==="CHATGPT_GRANT_EXPIRED" ? "Reconnect ChatGPT in Settings." :
+    run.error==="CHATGPT_RECONNECT_REQUIRED" ? "Reconnect ChatGPT in Settings and check plan access." : run.error || "Complete";
   if (run.status === "complete" && ["imagine", "build"].includes(run.feature)) {
     if (run.feature === "imagine") {
       const el = document.createElement("img");
@@ -286,7 +338,7 @@ async function show(id) {
     const text = document.createElement("pre");
     text.textContent = run.result || (run.error === "RUNTIME_HTTP_404" && run.runtime === "lightweight"
       ? "The provider could not find this model or endpoint for your account. Check access or choose a different model in Settings. Review any completed tools below before starting another run."
-      : run.error);
+      : run.error?.startsWith("CHATGPT_") ? $("status").textContent : run.error);
     box.append(text);
   }
   if (run.tools?.length) {
@@ -319,6 +371,7 @@ $("runtime-form").onsubmit = async (event) => {
       modelId:$("direct-model").value,
       revision: state.revision,
     });
+    if (state.plan) {location.assign("/chat");return;}
     if (location.pathname === "/settings") {
       await load();
       if (state.restartable.length) {
@@ -337,9 +390,32 @@ $("runtime-form").onsubmit = async (event) => {
     $("save").disabled = false;
   }
 };
+let agentRequest;
+async function loadAgents(){
+  if(route!=="chat")return;
+  const data=await api("/api/operations");
+  const picker=$("agent-picker");
+  for(const row of data.entries.filter(r=>r.kind==="delegation")){
+    const model=data.agentModels.find(m=>m.id===row.agentModel);
+    const option=new Option(row.name+" · "+(row.agentModel?model?.label||"Model unavailable":"Workspace default"),row.id);
+    option.disabled=Boolean(row.agentModel&&!model);
+    option.dataset.revision=String(row.revision);
+    option.dataset.model=row.agentModel||"";
+    picker.add(option);
+  }
+  picker.onchange=updateActionControl;
+  updateActionControl();
+}
 function updateActionControl() {
-  const eligible =
-    $("feature").value === "chat";
+  const chat=$("feature").value==="chat";
+  const picker=$("agent-picker");
+  $("agent-target").hidden=!chat||picker.options.length===1;
+  const custom=chat&&picker.value;
+  const chosen=picker.selectedOptions[0]?.dataset.model;
+  $("agent-hint").textContent=!custom?"":chosen?"This agent replies directly using Lightweight. Each message starts a new brief.":"The delegate and main agent both use your workspace selection.";
+  $("plan-badge").hidden=!state?.plan?.connected||Boolean(custom&&chosen&&!chosen.startsWith("chatgpt/"));
+  $("active").hidden=Boolean(custom);
+  const eligible = chat&&!custom;
   $("memory-panel").hidden=!eligible||state?.runtime!=="lightweight"||!state?.modelId;
   $("action-permission").hidden = !eligible;
   $("project-permission").hidden=!eligible && $("feature").value!=="build";
@@ -371,6 +447,23 @@ $("run-form").onsubmit = async (event) => {
     prompt = $("prompt").value.trim();
   const allowActions =
     !$("action-permission").hidden && $("allow-actions").checked;
+  const agent=$("agent-picker").selectedOptions[0];
+  if(feature==="chat"&&agent?.value){
+    const revision=Number(agent.dataset.revision);
+    if(!agentRequest||agentRequest.operation!==agent.value||agentRequest.brief!==prompt||agentRequest.revision!==revision)
+      agentRequest={id:crypto.randomUUID(),operation:agent.value,revision,brief:prompt};
+    $("agent-picker").disabled=true;
+    try{
+      const run=await api("/api/operations/run",agentRequest);
+      agentRequest=null;
+      if($("prompt").value.trim()===prompt)$("prompt").value="";
+      await load();
+      history.pushState(null,"","/chat?run="+run.id);
+      await show(run.id);
+    }catch(error){report(error)}
+    finally{$("agent-picker").disabled=$("submit").disabled=false}
+    return;
+  }
   const allowProject=["chat","build"].includes(feature)&&$("allow-project").checked;
   if (
     !draftRequest || allowProject!==draftRequest.allowProject ||
@@ -395,6 +488,7 @@ $("run-form").onsubmit = async (event) => {
   }
 };
 load()
+  .then(loadAgents)
   .then(() => {
     const id = new URLSearchParams(location.search).get("run");
     if (id && /^[a-f0-9-]{36}$/i.test(id) && !["dashboard","settings"].includes(route))

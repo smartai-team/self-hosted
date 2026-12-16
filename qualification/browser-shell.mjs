@@ -10,7 +10,7 @@ const {chromium}=await import(process.env.SAT_PLAYWRIGHT_MODULE||"playwright");
 const dir=await mkdtemp(join(tmpdir(),"sat-ui-")),password=randomUUID();
 const config=join(dir,"connectors.json");
 await writeFile(config,JSON.stringify({crm:{url:"https://example.invalid/private",bearer:randomUUID()},invalid:{url:"http://example.invalid"}}));
-const server=startWorkspace({PORT:"0",SAT_OWNER_TOKEN:password,SAT_DATA_DIR:dir,OPENAI_API_KEY:"fixture",SAT_CONNECTORS_FILE:config});
+const server=startWorkspace({PORT:"0",SAT_OWNER_TOKEN:password,SAT_DATA_DIR:dir,OPENAI_API_KEY:"fixture",SAT_AGENT_ANTHROPIC_API_KEY:"secondary",SAT_CONNECTORS_FILE:config});
 let browser;
 try{
  await once(server,"listening");
@@ -27,6 +27,23 @@ try{
  assert.deepEqual(await page.evaluate(async()=> (await fetch("/api/connector-names")).json()),{names:["crm"]});
  await page.locator("#prompt").waitFor();
  assert.equal(await page.locator("#setup").isVisible(), false);
+ await page.goto(origin+"/agents");
+ await page.locator("#name").fill("Reviewer");
+ await page.locator("#slug").fill("reviewer");
+ await page.locator("#body").fill("Review the brief");
+ const model="extra/anthropic/claude-sonnet-5-5";
+ await page.selectOption("#agent-model",model);
+ await click("Save");
+ await page.locator("#entries article").filter({hasText:"Additional API key"}).waitFor();
+ await page.reload();
+ await click("Edit");
+ assert.equal(await page.inputValue("#agent-model"),model);
+ await page.goto(origin+"/chat");
+ await page.selectOption("#agent-picker",{index:1});
+ assert.match(await page.locator("#agent-picker option:checked").innerText(),/anthropic/);
+ assert.equal(await page.locator("#action-permission").isVisible(),false);
+ await page.selectOption("#agent-picker",{index:0});
+ await page.goto(origin);
  await click("Collapse sidebar");await click("Expand sidebar");await click("Switch theme");
  await page.goto(origin+"/tasks");
  await click("New task");
@@ -86,11 +103,13 @@ try{
   }
   await step("researcher");
   await click("Add step");await step("writer");
+  await page.selectOption("#step-model",model);
   await click("Move earlier");await click("Save");
   await page.locator("#entries article").waitFor();
   assert.match(await page.locator("#entries li").first().innerText(),/writer/);
   await page.reload();await click("Edit");
   await page.locator(".sf-flow-node").filter({hasText:"writer"}).first().waitFor();
+  assert.equal(await page.inputValue("#step-model"),model);
   assert.equal(await page.getByLabel("Step instructions").inputValue(),"First | item\nAnother line");
   await click("Move later");await click("Save");
   await page.locator("#entries li:first-child").filter({hasText:"researcher"}).waitFor();

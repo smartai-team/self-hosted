@@ -1,0 +1,8 @@
+model:
+  provider: custom
+  default: owner-plan
+  base_url: http://workspace:3780/internal/plan/hermes/v1
+  api_key: "${SAT_PLAN_KEY}"
+  api_mode: chat_completions
+platform_toolsets:
+  api_server: []

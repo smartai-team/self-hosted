@@ -1,6 +1,5 @@
 model:
-  provider: openai-api
-  default: gpt-4.1-mini
-  base_url: https://api.openai.com/v1
+  provider: "${SAT_HERMES_PROVIDER}"
+  default: "${SAT_HERMES_MODEL}"
 platform_toolsets:
   api_server: []

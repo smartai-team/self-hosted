@@ -24,27 +24,27 @@ Use the [single-container setup](docs/direct.md) to choose an AI provider and ru
 
 ## Quick start
 
-You’ll need **Git**, **Docker Engine 25+**, **Docker Compose 2.20.2+**, **OpenSSL**, and an **OpenAI API key** with access to text and image models. Each installation has one trusted owner.
-
-**1. Clone the repository and generate local credentials.**
+For a fresh local install on macOS or Linux, start Docker first. You’ll need Git, Python 3.10+ with OpenSSL, Docker Engine 25+, Compose 2.20.2+ and either a [provider API key](docs/direct.md) or an eligible ChatGPT plan. Use a private folder outside cloud sync.
 
 ```sh
-git clone https://github.com/smartai-team/smartai-self-hosted.git
-cd smartai-self-hosted
-sh deploy/init-env.sh
+git clone https://github.com/smartai-team/smartai-self-hosted.git && cd smartai-self-hosted && python3 -I deploy/setup.py
 ```
 
-If you already have a `.env` file, the script stops and preserves it. Keep your existing credentials when upgrading.
+1. **Create a password.** The installer opens a private page on your computer. If it doesn’t open automatically, use the temporary link in Terminal.
+2. **Choose a provider and model.** Use OpenAI, Anthropic (Claude), Google (Gemini), Moonshot (Kimi), xAI (Grok), Z.ai or OpenRouter. Paste that provider’s API key and choose **Test connection and start**. Setup checks metadata without sending a prompt. Keep Terminal open during installation.
+3. **Open Chat.** Sign in as `owner` with the password you created. Lightweight starts with your selected model. Your provider may charge for messages.
 
-**2. Add your key and start the workspace.** Open `.env` in a local editor, fill in `OPENAI_API_KEY`, and keep the file private.
+All seven API-key choices configure Lightweight, OpenClaw and Hermes. Switch runtimes in Settings. Image generation still requires an OpenAI key with image access.
 
-```sh
-docker compose up --build -d
-```
+**Using a ChatGPT plan instead?** Choose **ChatGPT plan** in step 2 and select **Start workspace**. Open Chat, sign in as the owner, then choose **Continue with ChatGPT**. Pick a model and save. This local [plan connection](docs/workspace.md#chatgpt-plan) starts with Lightweight. Switch to OpenClaw or Hermes in Settings using the same sign-in. Eligible usage can consume plan credits.
 
-**3. Sign in at [127.0.0.1:3780](http://127.0.0.1:3780).** Use `owner` as the username and the generated `SAT_OWNER_TOKEN` as the password. New installations start with Lightweight and GPT-4.1 mini when the OpenAI key is configured. To switch to OpenClaw or Hermes, open **Settings** and save your choice.
+**Want different providers for your agents?** Expand **Connect more providers for agents** during setup. In Agents, choose a provider and model for each role. In Chat, select a saved agent. Workflows and Factories also support [per-step choices](docs/workspace.md#agent-providers).
 
-Running on a remote server? Open an SSH tunnel from your computer with `ssh -L 3780:127.0.0.1:3780 user@server` and use the same local link. [Remote access and backups →](docs/workspace.md#install)
+**Using Claude?** Choose Anthropic and enter an API key. API usage is billed separately from a Claude subscription.
+
+Return to [your workspace](http://127.0.0.1:3780/chat) whenever Docker is running. Keep your password in a password manager and protect the local `.env` file. The installer won’t replace an existing one.
+
+[Manual installation, existing credentials and recovery](docs/workspace.md#install) · [Single-container setup and other providers](docs/direct.md)
 
 > [!NOTE]
 > Self-hosting is free for personal and internal business use. You pay for your server and model usage. Your workspace stores history locally and sends relevant prompts and file contents to your AI provider.

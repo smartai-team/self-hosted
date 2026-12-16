@@ -3,6 +3,7 @@ import { catalog } from "./catalog.js";
 // The browser selects a public ID. It cannot supply an endpoint, auth header or credential name.
 const providers: Record<string, [string, string]> = {
   openai: ["OPENAI_API_KEY", "https://api.openai.com/v1/responses"],
+  openrouter: ["OPENROUTER_API_KEY", "https://openrouter.ai/api/v1/chat/completions"],
   google: [
     "GEMINI_API_KEY",
     "https://generativelanguage.googleapis.com/v1beta/openai/chat/completions",
@@ -36,7 +37,8 @@ export function resolveDirect(env: NodeJS.ProcessEnv, requested?: string) {
   const id = requested ?? initial;
   if (!id || !models.some((m) => m.id === id && m.configured))
     throw Error("RUNTIME_NOT_CONFIGURED");
-  const [provider, model] = id.split("/");
+  const provider = id.split("/", 1)[0];
+  const model = id.slice(provider.length + 1);
   const [variable, url] = providers[provider];
   return { provider, model, url, key: env[variable]! };
 }

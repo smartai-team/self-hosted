@@ -1,3 +1,5 @@
+:root[data-theme=dark]{color-scheme:dark}
+:root[data-theme=light]{color-scheme:light}
 :root{--side:18rem;--pad:clamp(20px,4vw,72px)}
 :root[data-compact=true]{--side:5rem}
 body{min-height:100dvh;margin:0;background:var(--atelier-bg);color:var(--atelier-text);font-family:var(--mc-font-body)}
@@ -166,3 +168,7 @@ main #runs.gallery button{align-self:start}
 main #runs.gallery{grid-template-columns:repeat(4,minmax(0,1fr))}
 main #runs.gallery button{overflow-wrap:anywhere;border:0}
 @media(max-width:640px){main #runs.gallery{grid-template-columns:repeat(2,minmax(0,1fr))}}
+
+#agent-target, #agent-choice, #step-fields { min-width: 0; }
+#agent-target select, #agent-choice select, #step-fields select { width: 100%; max-width: 100%; }
+#step-fields { padding: 0; border: 0; }

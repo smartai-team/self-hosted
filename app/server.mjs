@@ -8,7 +8,10 @@ import { availableModels } from "../dist/runtime/direct.js";
 import { chatActions } from "./chat-actions.mjs";
 import { computerSessions } from "./computer.mjs";
 import http from "node:http";
-import { createHash, randomUUID, timingSafeEqual } from "node:crypto";
+import {planGateways} from "./plan-gateways.mjs";
+import {chatGPT} from "./chatgpt.mjs";
+import {ownerAuth} from "./owner-auth.mjs";
+import { createHash, randomUUID } from "node:crypto";
 import { readFile } from "node:fs/promises";
 import { pathToFileURL } from "node:url";
 import {
@@ -18,7 +21,7 @@ import {
 } from "../dist/runtime/engines.js";
 import { openWorkspace } from "./store.mjs";
 import { acceptsSmsRelay, connectorNames } from "./integrations.mjs";
-import { workspaceOperations } from "./operations.mjs";
+import { assignedModels, operationSchema, workspaceOperations } from "./operations.mjs";
 import { buildBase, buildPage, buildHistory, previewPage, revision } from "./build.mjs";
 import { execute } from "./actions.mjs";
 
@@ -59,29 +62,44 @@ export function initialModel(env) {
 }
 
 export function startWorkspace(env = process.env) {
-  if (!env.SAT_OWNER_TOKEN || env.SAT_OWNER_TOKEN.length < 32)
-    throw Error(
-      "Set SAT_OWNER_TOKEN to a random secret of at least 32 characters",
-    );
-  const auth = hash(
-    "Basic " + Buffer.from("owner:" + env.SAT_OWNER_TOKEN).toString("base64"),
-  );
-  const workspace = openWorkspace(env.SAT_DATA_DIR || "./workspace-data", initialModel(env));
+  const authorizeOwner = ownerAuth(env.SAT_OWNER_TOKEN);
+  const workspace = openWorkspace(env.SAT_DATA_DIR || "./workspace-data", env.SAT_CHATGPT_SECRET ? null : initialModel(env));
+  const plan=chatGPT(workspace.db,env.SAT_CHATGPT_SECRET);
+  const directModels=()=>plan ? {models:plan.models(),initial:plan.models()[0]?.id} : availableModels(env);
   const operations = workspaceOperations(workspace.db);
   const oauth=oauthClients(workspace.db,env);
   const records = buildRecords(workspace);
   const files=project(workspace.db);
   const memory=chatMemory(workspace.db);
-  const reviews = chatActions(workspace.db);
+  const reviews = chatActions(workspace.db,def=>available(def));
   workspace.db.exec("CREATE TABLE IF NOT EXISTS daily_tokens(day TEXT PRIMARY KEY, tokens INTEGER NOT NULL)");
   const recordTokens = workspace.db.prepare("INSERT INTO daily_tokens VALUES(date('now'), ?) ON CONFLICT(day) DO UPDATE SET tokens=tokens+excluded.tokens");
-  const router = createRuntimeRouter(env, fetch, tokens => {
+  const countTokens = tokens => {
     try { recordTokens.run(tokens); }
     catch { console.warn("daily_tokens_write_failed"); }
-  });
+  };
+  const gateways=planGateways(plan,env,countTokens);
+  const router = createRuntimeRouter(env, fetch, countTokens, plan, gateways);
+  // API credentials are offered only as explicit, owner-saved assignments.
+  // Plan connection failures must never select an API key automatically.
+  // Keep additional keys in a separate namespace. Removing one must never
+  // transfer an existing assignment to another account with the same model.
+  const agentEnv={};
+  for(const key of ["OPENAI","ANTHROPIC","GEMINI","XAI","MOONSHOT","ZAI","OPENROUTER"]){
+    const field=key+"_API_KEY";
+    if(env["SAT_AGENT_"+field])agentEnv[field]=env["SAT_AGENT_"+field];
+  }
+  const apiAgents=createRuntimeRouter(env,fetch,countTokens);
+  const extraAgents=createRuntimeRouter(agentEnv,fetch,countTokens);
+  const choices = () => [
+    ...(plan?.models()??[]).map(m=>({id:m.id,label:"ChatGPT plan · "+(m.label||m.id)})),
+    ...availableModels(env).models.filter(m=>m.configured).map(m=>({id:m.id,label:m.id+" · Workspace API key"})),
+    ...availableModels(agentEnv).models.filter(m=>m.configured).map(m=>({id:"extra/"+m.id,label:m.id+" · Additional API key"})),
+  ];
+  const available = def=>assignedModels(def).every(id=>id===undefined||choices().some(m=>m.id===id));
   const computers = computerSessions({ ...router, selectedModel:()=>{
     const state=workspace.settings();
-    if(state.runtime==="lightweight"&&state.modelId)return state.modelId;
+    if((plan||state.runtime==="lightweight")&&state.modelId)return state.modelId;
     const preferred=env.SAT_LIGHTWEIGHT_MODEL||"gpt-4.1-mini";
     return preferred.includes("/")?preferred:"openai/"+preferred;
   }});
@@ -132,7 +150,7 @@ export function startWorkspace(env = process.env) {
       controller.signal,
       startChild,
       computers,
-      {recall,project:projectAccess,packages:env.SAT_MODULE_LIBRARY},
+      {recall,project:projectAccess,packages:env.SAT_MODULE_LIBRARY,apiAgents,extraAgents,available},
     )
       .then(({ text, image }) => {
         const saved=workspace.db
@@ -187,6 +205,8 @@ export function startWorkspace(env = process.env) {
     );
     try {
       const path = new URL(req.url, "http://localhost").pathname;
+      const localPlan=/^\/internal\/plan\/(openclaw|hermes)\/v1\/chat\/completions$/.exec(path);
+      if(localPlan)return await gateways.handle(req,res,localPlan[1]);
       if(req.method==="GET"&&path.startsWith("/oauth/callback/")){
         try{
           const cookie=await oauth.callback(path.slice("/oauth/callback/".length),new URL(req.url,"http://localhost").searchParams,req.headers.cookie,req.headers.host);
@@ -217,12 +237,23 @@ export function startWorkspace(env = process.env) {
         return reply(401, { error: "SESSION_EXPIRED" });
       if (
         !device && !sms &&
-        !timingSafeEqual(auth, hash(req.headers.authorization || ""))
+        !(await authorizeOwner(req.headers.authorization))
       ) {
-        res.setHeader("WWW-Authenticate", 'Basic realm="Smart AI Teams"');
+        res.setHeader("WWW-Authenticate", 'Basic realm="Smart AI Teams", charset="UTF-8"');
         return reply(401, { error: "OWNER_LOGIN_REQUIRED" });
       }
 
+      const localHost = "127.0.0.1:"+server.address()?.port;
+      if (plan && req.method==="GET" && path==="/auth/callback") {
+        if(req.headers.host!==localHost)return reply(403,{error:"LOCAL_ONLY"});
+        let destination="/settings?plan=failed";
+        try{
+          const first=await plan.finish(new URL(req.url,"http://localhost").searchParams,req.headers.cookie);
+          destination=first?"/settings?plan=welcome":"/settings?plan=connected";
+        }catch{/* Never expose callback or token response details. */}
+        res.writeHead(303,{Location:destination,"Set-Cookie":"sat_plan=; Max-Age=0; HttpOnly; Path=/auth/callback; SameSite=Lax"});
+        return res.end();
+      }
       if (req.method === "GET" && staticFiles.has(path)) {
         const [name, type, compiled] = staticFiles.get(path);
         const data = await readFile(
@@ -261,7 +292,7 @@ export function startWorkspace(env = process.env) {
         return rows.map(row=>row.kind==="delegation"?agents[index++]:row);
       }
       if (req.method === "GET" && path === "/api/operations")
-        return reply(200, { activeDelegations: workspace.db.prepare(`
+        return reply(200, { agentModels:choices(), activeDelegations: workspace.db.prepare(`
           SELECT parent.id, json_extract(parent.operation,'$.name') AS name, json_extract(child.operation,'$.role') AS role
           FROM runs child JOIN runs parent ON parent.id=json_extract(child.operation,'$.parent')
           WHERE child.feature='agent' AND child.status='running' AND parent.status='running' AND parent.feature='delegation'
@@ -280,14 +311,15 @@ export function startWorkspace(env = process.env) {
         const builds = feature === "build";
         const runs = workspace.db
           .prepare(
-            "SELECT id,feature,runtime,prompt,status,error FROM runs " +
+            "SELECT id,feature,runtime,prompt,status,error,json_extract(operation,'$.agentModel') AS agentModel FROM runs " +
               (feature === "imagine" ? "WHERE feature='imagine' ORDER BY rowid DESC" :
                 (builds ? "WHERE feature='build' " : "") + "ORDER BY rowid DESC LIMIT 50"),
           )
           .all();
         return reply(200, {
           ...workspace.settings(),
-          direct:availableModels(env),
+          direct:directModels(),
+          plan:plan ? {connected:plan.models().length>0} : undefined,
           options: options(),
           restartable: workspace.db
             .prepare(
@@ -353,6 +385,7 @@ export function startWorkspace(env = process.env) {
         req.method !== "POST" ||
         ![
           "/api/oauth/begin","/api/oauth/disconnect",
+          "/api/plan/begin","/api/plan/disconnect",
           "/api/project/save","/api/project/delete",
           "/api/runtime",
           "/api/chat/review","/api/chat/memory",
@@ -404,6 +437,14 @@ export function startWorkspace(env = process.env) {
       }
       if (!body || typeof body !== "object")
         return reply(400, { error: "INVALID_REQUEST" });
+      if(path==="/api/plan/begin" || path==="/api/plan/disconnect"){
+        if(!plan || req.headers.host!==localHost || req.headers.origin!=="http://"+localHost)
+          return reply(403,{error:"LOCAL_ONLY"});
+        if(path==="/api/plan/disconnect")return reply(200,{revoked:await plan.disconnect()});
+        const {url,cookie}=await plan.begin(server.address().port);
+        res.setHeader("Set-Cookie",cookie);
+        return reply(200,{url});
+      }
       if (sms) {
         if (body.from !== env.SAT_SMS_OWNER_NUMBER || typeof body.id !== "string" ||
             !/^[A-Za-z0-9_-]{1,96}$/.test(body.id) || typeof body.text !== "string" || !body.text.trim() || body.text.length > 1600)
@@ -443,7 +484,7 @@ export function startWorkspace(env = process.env) {
         try {
           return reply(200, reviews.resolve(body.id, body.approve));
         } catch (error) {
-          return reply(409, { error: ["WORK_CHANGED", "SCHEDULE_CHANGED"].includes(error.message)
+          return reply(409, { error: ["WORK_CHANGED", "SCHEDULE_CHANGED","AGENT_MODEL_UNAVAILABLE"].includes(error.message)
             ? error.message : "REVIEW_UNAVAILABLE" });
         }
       }
@@ -457,11 +498,24 @@ export function startWorkspace(env = process.env) {
           if (path.endsWith("/save") || path.endsWith("/delete")) {
             if (!Number.isSafeInteger(body.revision) || body.revision < 0) return reply(400, { error: "INVALID_REVISION" });
             if (path.endsWith("/delete")) { operations.remove(body.id, body.revision); return reply(200, { ok: true }); }
-            return reply(200, operations.save(body.id, body.revision, body.value));
+            const def=operationSchema.parse(body.value);
+            if(!available(def))return reply(409,{error:"AGENT_MODEL_UNAVAILABLE"});
+            return reply(200, operations.save(body.id, body.revision, def));
           }
           if (!uuid.test(body.operation) || typeof body.brief !== "string" || !body.brief.trim() || body.brief.length > 6000)
             return reply(400, { error: "INVALID_BRIEF" });
           if (path.endsWith("/schedule")) {
+            const existing=workspace.db.prepare("SELECT operation,brief,minutes FROM timers WHERE id=?").get(body.id);
+            if(existing){
+              if(existing.operation!==body.operation||existing.brief!==body.brief||existing.minutes!==body.minutes)
+                return reply(409,{error:"REQUEST_ID_IN_USE"});
+              return reply(200,{id:body.id});
+            }
+            const def=operations.get(body.operation);
+            if(!operations.runnable(def))return reply(404,{error:"OPERATION_UNAVAILABLE"});
+            if((assignedModels(def).some(Boolean)||body.revision!==undefined)&&body.revision!==def.revision)
+              return reply(409,{error:"AGENT_CHANGED_RELOAD"});
+            if(!available(def))return reply(409,{error:"AGENT_MODEL_UNAVAILABLE"});
             if (!workspace.settings().runtime) return reply(409, { error: "SELECT_RUNTIME_FIRST" });
             operations.schedule(body.id, body.operation, body.brief, body.minutes);
             return reply(200, { id: body.id });
@@ -474,6 +528,8 @@ export function startWorkspace(env = process.env) {
           }
           const def = operations.get(body.operation);
           if (!operations.runnable(def)) return reply(404, { error: "OPERATION_UNAVAILABLE" });
+          if((assignedModels(def).some(Boolean)||body.revision!==undefined)&&body.revision!==def.revision)return reply(409,{error:"AGENT_CHANGED_RELOAD"});
+          if(!available(def))return reply(409,{error:"AGENT_MODEL_UNAVAILABLE"});
           if (pending.size >= 8) return reply(429, { error: "WORKSPACE_BUSY" });
           const { run } = workspace.admit(body.id, def.kind, body.brief, def);
           if (!run) return reply(409, { error: "SELECT_RUNTIME_FIRST" });
@@ -481,7 +537,7 @@ export function startWorkspace(env = process.env) {
           return reply(202, run);
         } catch (e) {
           if (e.name === "ZodError") return reply(400, { error: "INVALID_DEFINITION" });
-          if (["KIND_CHANGED", "REVISION_CHANGED", "OPERATION_UNAVAILABLE", "INVALID_INTERVAL", "REQUEST_ID_IN_USE"].includes(e.message))
+          if (["STOP_SCHEDULE_BEFORE_MODEL_CHANGE", "KIND_CHANGED", "REVISION_CHANGED", "OPERATION_UNAVAILABLE", "INVALID_INTERVAL", "REQUEST_ID_IN_USE"].includes(e.message))
             return reply(409, { error: e.message });
           throw e;
         }
@@ -593,9 +649,9 @@ export function startWorkspace(env = process.env) {
           return reply(400, { error: "INVALID_RUNTIME" });
         if (!router.configured(body.runtime))
           return reply(409, { error: "RUNTIME_NOT_CONFIGURED" });
-        const direct=availableModels(env);
-        const modelId=body.runtime==="lightweight"?body.modelId??direct.initial:null;
-        if(body.runtime==="lightweight"&&!direct.models.some(m=>m.id===modelId&&m.configured))
+        const direct=directModels();
+        const modelId=(plan||body.runtime==="lightweight")?body.modelId??direct.initial:null;
+        if((plan||body.runtime==="lightweight")&&!direct.models.some(m=>m.id===modelId&&m.configured))
           return reply(409,{error:"MODEL_UNAVAILABLE"});
         if (!workspace.select(body.runtime, body.revision, modelId))
           return reply(409, { error: "SETTINGS_CHANGED" });

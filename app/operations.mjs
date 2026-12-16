@@ -6,7 +6,13 @@ import { workspaceFiles } from "./workspace-files.mjs";
 const name = z.string().trim().min(1).max(64);
 const instruction = z.string().trim().min(1).max(2500);
 const slug = z.string().regex(/^[a-z0-9][a-z0-9_-]{0,63}$/);
-const step = z.strictObject({ name, agent: slug, instructions: instruction });
+const agentModel = z.string().min(3).max(200).optional();
+const step = z.strictObject({ name, agent: slug, instructions: instruction, agentModel });
+export function assignedModels(def) {
+  if(def?.kind==="delegation")return [def.agentModel];
+  if(def?.kind==="workflow"||def?.kind==="factory")return def.steps.map(s=>s.agentModel);
+  return [];
+}
 export const operationSchema = z.discriminatedUnion("kind", [
   z.strictObject({
     kind: z.literal("task"),
@@ -37,6 +43,7 @@ export const operationSchema = z.discriminatedUnion("kind", [
     kind: z.literal("delegation"),
     name,
     agent: slug,
+    agentModel,
     instructions: instruction,
   }),
   z.strictObject({ kind: z.literal("pulse"), name, instructions: instruction }),
@@ -65,6 +72,10 @@ export function workspaceOperations(db) {
         value.completedAt = old?.status === "done" ? old.completedAt : new Date().toISOString();
       }
     }
+    if(old && [...assignedModels(old),...assignedModels(value)].some(Boolean) &&
+       JSON.stringify(assignedModels(old))!==JSON.stringify(assignedModels(value)) &&
+       db.prepare("SELECT 1 FROM timers WHERE operation=?").get(id))
+      throw Error("STOP_SCHEDULE_BEFORE_MODEL_CHANGE");
     const encoded = JSON.stringify(value);
     const changed =
       revision === 0
@@ -144,8 +155,9 @@ export async function runOperation(workspace, run, turn, root, env, signal) {
   const def = run.operation;
   const files = workspaceFiles(root);
   const guidance = await files.guidance();
-  const ask = (agent, position, instructions, prompt) =>
+  const ask = (agent, position, instructions, prompt, assignedModel) =>
     turn({
+      assignedModel,
       // The pinned gateways provide main. A SAT role has its own instructions and session.
       agent: "main",
       session: "operation:" + run.id + ":" + agent + ":" + position,
@@ -219,7 +231,7 @@ export async function runOperation(workspace, run, turn, root, env, signal) {
           event: "delegate_turn",
           run: run.id,
           child: child.id,
-          runtime: run.runtime,
+          runtime: child.runtime,
           status,
           code,
           elapsedMs: Math.round(performance.now() - started),
@@ -232,6 +244,7 @@ export async function runOperation(workspace, run, turn, root, env, signal) {
         agent: "main",
         // This is a SAT-managed child, with its own durable run. OpenClaw reserves
         // subagent: session keys for children created by its native spawn tool.
+        assignedModel: def.agentModel,
         session: "sat-worker:" + child.id,
         prompt: child.prompt,
         instructions: [
@@ -262,6 +275,9 @@ export async function runOperation(workspace, run, turn, root, env, signal) {
         .run(child.id);
       throw e;
     }
+    // An explicitly assigned agent answers directly. Never forward its reply
+    // to a second provider for an implicit summary.
+    if(def.agentModel) return {text:response};
     const parent = await ask(
       "main",
       1,
@@ -284,6 +300,7 @@ export async function runOperation(workspace, run, turn, root, env, signal) {
       index
         ? run.prompt + "\n\nPrevious step result:\n" + result.slice(0, 16000)
         : run.prompt,
+      item.agentModel,
     );
     const saved = workspace.db
       .prepare(
