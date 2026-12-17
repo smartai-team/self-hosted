@@ -16,5 +16,8 @@
 	<true/>
 	<key>com.apple.security.network.client</key>
 	<true/>
+	<!-- WebRTC voice must receive UDP traffic as well as send it. -->
+	<key>com.apple.security.network.server</key>
+	<true/>
 </dict>
 </plist>
