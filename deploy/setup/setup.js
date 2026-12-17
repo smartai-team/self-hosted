@@ -102,8 +102,11 @@ async function status() {
   try {
     const response = await post("/status");
     if (!response.ok) return expired();
-    const {state, providers, model: chosen} = await response.json();
+    const {state, providers, port, model: chosen} = await response.json();
     if (state === "ready") {
+      if (!Number.isInteger(port) || port < 1024 || port > 65535) throw new Error();
+      el("chat").href = "http://127.0.0.1:" + port + "/chat";
+      applyTheme();
       screen("Your workspace is ready", chosen === "chatgpt/plan" ? "Open Chat to sign in with ChatGPT and choose your model." : "Lightweight is set up with " + chosen + ".");
       el("finish").hidden = false;
     } else if (state === "failed") {

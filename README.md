@@ -42,7 +42,7 @@ All seven API-key choices configure Lightweight, OpenClaw and Hermes. Switch run
 
 **Using Claude?** Choose Anthropic and enter an API key. API usage is billed separately from a Claude subscription.
 
-Return to [your workspace](http://127.0.0.1:3780/chat) whenever Docker is running. Keep your password in a password manager and protect the local `.env` file. The installer won’t replace an existing one.
+Bookmark the **Open Chat** link. Setup uses `http://127.0.0.1:3780/chat` by default and saves another local port if 3780 is busy. Keep your password in a password manager and protect the local `.env` file. The installer won’t replace an existing one.
 
 [Manual installation, existing credentials and recovery](docs/workspace.md#install) · [Single-container setup and other providers](docs/direct.md)
 

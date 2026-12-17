@@ -9,6 +9,7 @@ services:
       - workspace:/data
       - ./workspace:/agent-workspace:ro
     environment:
+      SAT_LOCAL_PORT: ${SAT_PORT:-3780}
       SAT_AGENT_WORKSPACE: /agent-workspace
       SAT_OWNER_TOKEN: ${SAT_OWNER_TOKEN:?Set a workspace owner token}
       OPENAI_API_KEY: ${OPENAI_API_KEY:-}

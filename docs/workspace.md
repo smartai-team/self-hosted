@@ -18,7 +18,11 @@ Each API-key choice sets the same initial model for Lightweight, OpenClaw and He
 
 The local `.env` file holds the provider key, local service credentials, a unique Compose project name and a salted password verifier. Protect this file and your Docker account. For this setup, sign in as **owner** with the password you chose, including where clients ask for an owner token. The verifier itself cannot sign you in. There is no hosted password reset. Preserve the project name when moving or restoring the installation to reconnect its volumes.
 
-If Docker fails after saving, keep the file and choose **Retry startup**. After closing setup, check that your original local Docker context is active and run `python3 -I deploy/setup.py --resume` in the installation folder. This ignores shell overrides for credentials and project names. If the workspace takes longer than expected, check `docker compose ps` and revisit [Chat](http://127.0.0.1:3780/chat). Do not delete the volumes. An existing install can keep using its original credentials and Compose command.
+Bookmark **Open Chat**. Setup automatically chooses a free local port if 3780 is busy. To find the saved address, run `docker compose port workspace 3780` in this folder and open the reported address with `http://` and the path `/chat`. If another service later takes that port, stop that service or change only `SAT_PORT` to a free port in your private `.env` before resuming.
+
+The browser installer copies the bundled gateway configuration and startup files to a private `.sat-bind/` folder so restricted Linux checkouts work without changing your source or credential permissions. Run setup with `--resume` after upgrading to refresh these copies.
+
+If Docker fails after saving, keep the file and choose **Retry startup**. After closing setup, check that your original local Docker context is active and run `python3 -I deploy/setup.py --resume` in the installation folder. This ignores shell overrides for credentials and project names. If the workspace takes longer than expected, check `docker compose ps` and revisit the saved Chat address. Do not delete the volumes. An existing install can keep using its original credentials and Compose command.
 
 ### ChatGPT plan
 

@@ -148,3 +148,47 @@ test("accept the sole registered audience in either OIDC shape, reject other rec
   s.azp="issued";
   assert.equal(await (await s.start()).finish(),true);
 });
+
+test("ChatGPT accepts only the configured loopback port behind a Docker mapping", async t => {
+  const {startWorkspace} = await import("./server.mjs");
+  const {once} = await import("node:events");
+  const {request} = await import("node:http");
+  const {mkdtemp, rm} = await import("node:fs/promises");
+  const {tmpdir} = await import("node:os");
+  const {join} = await import("node:path");
+  const dir = await mkdtemp(join(tmpdir(), "sat-mapping-"));
+  t.after(() => rm(dir, {recursive:true, force:true}));
+  const password = randomBytes(32).toString("hex");
+  const env = {PORT:"0", SAT_DATA_DIR:dir, SAT_OWNER_TOKEN:password, SAT_CHATGPT_SECRET:randomBytes(32).toString("hex")};
+  for (const port of ["0", "3780/path", "65536", "3780@other"]) {
+    assert.throws(() => startWorkspace({...env, SAT_LOCAL_PORT:port}), /Invalid local/);
+  }
+  for (const port of [80, 443]) {
+    const plan = fixture(t).plan;
+    const {url} = await plan.begin(port);
+    assert.equal(new URL(url).searchParams.get("redirect_uri"), new URL("http://127.0.0.1:"+port+"/auth/callback").href);
+  }
+  const server = startWorkspace({...env, SAT_LOCAL_PORT:"43651"});
+  t.after(() => new Promise(resolve => server.close(resolve)));
+  await once(server, "listening");
+  function begin(host, origin) {
+    return new Promise((resolve,reject) => {
+      const req = request({hostname:"127.0.0.1", port:server.address().port, method:"POST",
+        path:"/api/plan/begin", headers:{host,origin,"Content-Type":"application/json",
+          authorization:"Basic "+Buffer.from("owner:"+password).toString("base64")}},
+        res => {
+          let body = "";
+          res.on("data", chunk => body += chunk);
+          res.on("end", () => resolve({status:res.statusCode, body}));
+        });
+      req.on("error",reject);
+      req.end("{}");
+    });
+  }
+  const host = "127.0.0.1:43651";
+  assert.equal((await begin("127.0.0.1:3780", "http://127.0.0.1:3780")).status, 403);
+  assert.equal((await begin(host, "http://127.0.0.1:3780")).status, 403);
+  const result = await begin(host, "http://"+host);
+  assert.equal(result.status, 200);
+  assert.equal(new URL(JSON.parse(result.body).url).searchParams.get("redirect_uri"), "http://"+host+"/auth/callback");
+});

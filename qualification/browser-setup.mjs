@@ -21,7 +21,8 @@ app = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(app)
 app.check_key = lambda k, model: 'key' if k.endswith('bad') else None
 attempts = iter([False, True])
-app.launch = lambda project, endpoint, compose: next(attempts)
+app.available_port = lambda: 43430
+app.launch = lambda project, endpoint, compose, port, assets: next(attempts)
 with app.Setup(Path(sys.argv[1]), "unix:///test") as server:
     print(server.origin + '/#' + server.token, flush=True)
     server.serve_forever()
@@ -89,7 +90,7 @@ try {
   await page.getByRole("button", {name:"Retry startup"}).click();
   const link = page.getByRole("link",{name:/Open Chat/});
   await link.waitFor();
-  assert.equal(await link.getAttribute("href"), "http://127.0.0.1:3780/chat#sat-theme=dark");
+  assert.equal(await link.getAttribute("href"), "http://127.0.0.1:43430/chat#sat-theme=dark");
   const text = await readFile(join(dir, ".env"), "utf8");
   assert.ok(!text.includes(password));
   assert.ok(text.includes("SAT_AGENT_ANTHROPIC_API_KEY="));

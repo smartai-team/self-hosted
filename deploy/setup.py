@@ -1,6 +1,8 @@
 #!/usr/bin/env python3
 """One local setup session. No Docker socket in the app or public setup route."""
+import errno
 import hashlib
+import stat
 import hmac
 import http.client
 import json
@@ -33,13 +35,66 @@ PLAN = 'chatgpt/plan'
 HERMES = {'openai': 'openai-api', 'google': 'gemini', 'moonshot': 'kimi-coding'}
 
 
-def save_credentials(folder, password, key, model_id, extras=None):
+def available_port():
+    # Check immediately before saving. Never attach to or stop another project.
+    with socket.socket() as sock:
+        try:
+            sock.bind((HOST, PORT))
+        except OSError as error:
+            if error.errno != errno.EADDRINUSE:
+                raise
+            sock.bind((HOST, 0))
+        return sock.getsockname()[1]
+
+
+def saved_port(value):
+    if not re.fullmatch(r'[1-9][0-9]{3,4}', value) or not 1024 <= int(value) <= 65535:
+        raise ValueError('Invalid local workspace port.')
+    return int(value)
+
+
+# Docker mounts each file individually. Container users can read the files
+# without making the enclosing private directory accessible to other users.
+ASSETS = ('deploy/init-openclaw.mjs', 'deploy/openclaw.json',
+          'packages/workspace/runtime/chat-models.json',
+          'deploy/hermes.yaml', 'deploy/hermes-plan.yaml')
+
+
+def prepare_assets(folder, source=ROOT):
+    target = folder / '.sat-bind'
+    target.mkdir(mode=0o700, exist_ok=True)
+    info = target.lstat()
+    if not stat.S_ISDIR(info.st_mode) or info.st_uid != os.getuid() or info.st_mode & 0o077:
+        raise OSError('Expected a private local directory for runtime files.')
+    digest = hashlib.sha256()
+    for relative in ASSETS:
+        path = source / relative
+        if path.resolve() != path or not path.is_file():
+            raise OSError('Expected a bundled runtime file.')
+        output = target / path.name
+        data = path.read_bytes()
+        digest.update(hashlib.sha256(data).digest())
+        if output.is_symlink():
+            raise OSError('Unexpected link in runtime files.')
+        if output.is_file() and output.stat().st_mode & 0o777 == 0o444 and output.read_bytes() == data:
+            continue
+        with tempfile.TemporaryDirectory(dir=target) as scratch:
+            staged = Path(scratch) / path.name
+            staged.write_bytes(data)
+            staged.chmod(0o444)
+            os.replace(staged, output)
+    return digest.hexdigest()
+
+
+def save_credentials(folder, password, key, model_id, extras=None, port=PORT):
     provider = model_id.split('/', 1)[0]
     salt = secrets.token_bytes(16)
     result = hashlib.scrypt(password.encode(), salt=salt, n=32768, r=8, p=3,
                             maxmem=64 * 1024 * 1024, dklen=32)
     settings = {
         'COMPOSE_PROJECT_NAME': 'sat-' + secrets.token_hex(10),
+        'SAT_DEPLOY_FILES': './.sat-bind', 'SAT_MODEL_FILES': './.sat-bind',
+        'SAT_PORT': str(saved_port(str(port))),
         'SAT_OWNER_TOKEN': f'sat-scrypt-v1.{salt.hex()}.{result.hex()}',
     }
     if model_id == PLAN:
@@ -76,27 +131,33 @@ def save_credentials(folder, password, key, model_id, extras=None):
     return settings['COMPOSE_PROJECT_NAME']
 
 
-def docker(args, timeout=20):
+def docker(args, timeout=20, assets=None):
     # Ignore shell overrides for model credentials, ports, project name and compose files.
     env = {k: os.environ[k] for k in ('PATH', 'HOME', 'USER', 'XDG_RUNTIME_DIR', 'TMPDIR', 'DOCKER_CONFIG')
            if k in os.environ}
+    # Apply to existing browser installs on --resume as well. No changes to
+    # the private .env or to manually managed Compose deployments.
+    if assets:
+        env.update(SAT_DEPLOY_FILES='./.sat-bind', SAT_MODEL_FILES='./.sat-bind', SAT_ASSET_DIGEST=assets)
     return subprocess.run(args, cwd=ROOT, env=env, stdin=subprocess.DEVNULL,
                           stdout=subprocess.PIPE, stderr=subprocess.DEVNULL,
                           timeout=timeout, check=True, text=True).stdout.strip()
 
 
-def launch(project, endpoint, compose=FULL):
+def launch(project, endpoint, compose=FULL, port=PORT, assets=None):
     command = ['docker', '--host', endpoint, 'compose', '--env-file', '.env', '-f', compose,
                '--project-name', project]
-    docker(command + ['up', '--build', '-d'], 1800)
+    docker(command + ['up', '--build', '-d'], 1800, assets=assets)
     try:
         docker(command + ['exec', '-T', 'workspace', 'node', '-e',
                          "const fs=require('node:fs');fs.accessSync('/agent-workspace',fs.constants.R_OK|fs.constants.X_OK)"])
     except (OSError, subprocess.SubprocessError):
         print('Check the workspace container and read access to workspace/ for its node user.', file=sys.stderr)
         return False
+    if docker(command + ['port', 'workspace', '3780']) != f'{HOST}:{port}':
+        return False
     for _ in range(60):
-        conn = http.client.HTTPConnection(HOST, PORT, timeout=2)
+        conn = http.client.HTTPConnection(HOST, port, timeout=2)
         try:
             conn.request('GET', '/chat')
             res = conn.getresponse()
@@ -137,6 +198,7 @@ class Setup(HTTPServer):
         self.folder = folder
         self.endpoint = endpoint
         self.project = None
+        self.port = PORT
         self.model = None
         self.compose = FULL
         self.token = secrets.token_urlsafe(32)
@@ -166,12 +228,13 @@ class Setup(HTTPServer):
             except OSError:
                 print('Check that workspace/ is a writable local directory without symbolic links.', file=sys.stderr)
                 raise
-            ok = launch(self.project, self.endpoint, self.compose)
+            assets = prepare_assets(self.folder) if self.compose == FULL else None
+            ok = launch(self.project, self.endpoint, self.compose, self.port, assets)
         except Exception:
             ok = False
         self.deadline = time.monotonic() + (180 if ok else EXPIRES)
         self.state = 'ready' if ok else 'failed'
-        print('Workspace ready at http://127.0.0.1:3780/chat' if ok else
+        print(f'Workspace ready at http://{HOST}:{self.port}/chat' if ok else
               'Settings saved. Check Docker and retry in your browser or run python3 -I deploy/setup.py --resume.', flush=True)
 
 
@@ -212,7 +275,7 @@ class Request(BaseHTTPRequestHandler):
                 self.headers.get('Content-Type') != 'application/json' or time.monotonic() >= s.deadline):
             return self.reply(403)
         if self.path == '/status':
-            return self.reply(200, json.dumps({'state': s.state, 'model': s.model, 'providers': providers.options() if s.state == 'new' else []}).encode())
+            return self.reply(200, json.dumps({'state': s.state, 'model': s.model, 'port': s.port, 'providers': providers.options() if s.state == 'new' else []}).encode())
         if self.path == '/retry' and s.state == 'failed':
             s.start(s.project)
             return self.reply(202, b'{}')
@@ -250,7 +313,8 @@ class Request(BaseHTTPRequestHandler):
         if time.monotonic() >= s.deadline:
             return self.reply(403)
         try:
-            project = save_credentials(s.folder, password, key, model, extra)
+            s.port = available_port()
+            project = save_credentials(s.folder, password, key, model, extra, s.port)
             s.model = model
             s.compose = FULL
         except FileExistsError:
@@ -293,13 +357,12 @@ def main():
         docker(['docker', '--host', endpoint, 'compose', 'version'])
     except (OSError, subprocess.SubprocessError):
         sys.exit('Start Docker Desktop or Docker Engine with Compose, then rerun python3 -I deploy/setup.py.')
-    with socket.socket() as sock:
-        try:
-            sock.bind((HOST, PORT))
-        except OSError:
-            sys.exit('Port 3780 is already in use. Check your existing workspace before installing.')
     with Setup(ROOT, endpoint) as server:
         if project:
+            try:
+                server.port = saved_port(values.get('SAT_PORT', str(PORT)))
+            except ValueError as error:
+                sys.exit(str(error))
             server.model = saved
             server.compose = compose
             server.start(project)
