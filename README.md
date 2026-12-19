@@ -40,7 +40,9 @@ All seven API-key choices configure Lightweight, OpenClaw and Hermes. Switch run
 
 **Want different providers for your agents?** Expand **Connect more providers for agents** during setup. In Agents, choose a provider and model for each role. In Chat, select a saved agent. Workflows and Factories also support [per-step choices](docs/workspace.md#agent-providers).
 
-**Using Claude?** Choose Anthropic and enter an API key. API usage is billed separately from a Claude subscription.
+**Interactive sessions.** To use your installed Claude Code client from the browser, follow the [local launcher instructions](tools/local-session/README.md). Sign in with Anthropic on your own computer. This optional session is separate from the workspace runtime.
+
+**Using Claude for workspace agents?** Choose Anthropic and enter an API key. API usage is billed separately from a Claude subscription.
 
 Bookmark the **Open Chat** link. Setup uses `http://127.0.0.1:3780/chat` by default and saves another local port if 3780 is busy. Keep your password in a password manager and protect the local `.env` file. The installer won’t replace an existing one.
 

@@ -1,0 +1,40 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Local session · Smart AI Teams</title>
+  <link rel="stylesheet" href="/xterm.css">
+  <link rel="stylesheet" href="/style.css">
+  <script defer src="/xterm.js"></script>
+  <script defer src="/view.js"></script>
+</head>
+<body>
+  <header><strong>Smart AI Teams</strong><span>On this computer</span><button id="end" hidden>End session</button></header>
+  <main>
+    <section id="setup">
+      <h1>Use Claude Code locally</h1>
+      <p>The official client runs in a private project folder with your computer’s permissions. Your workspace and teammates can’t see this session.</p>
+      <p id="account" role="status">Checking the installed client…</p>
+      <div class="actions">
+        <button class="primary" id="open" hidden>Open interactive client</button>
+        <button id="login" hidden>Sign in with the official client</button>
+        <button id="refresh" hidden>Check again</button>
+      </div>
+      <p id="help">Sign in inside the official client or through Terminal. Your selected provider bills you directly. Check the account and billing method in the client before sending a message.</p>
+    </section>
+    <section id="api" hidden>
+      <h2>API chat</h2>
+      <p>Anthropic bills each message to your API key. Each message starts a new conversation without tools.</p>
+      <form>
+        <label for="draft">Message</label>
+        <textarea id="draft" required rows="3" maxlength="4000"></textarea>
+        <button class="primary" id="send">Send using API key</button>
+      </form>
+      <pre id="answer" aria-live="polite"></pre>
+    </section>
+    <div id="screen" hidden></div>
+    <p id="notice" role="status"></p>
+  </main>
+</body>
+</html>
