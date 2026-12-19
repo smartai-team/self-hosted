@@ -49,6 +49,14 @@
 <p id="status" role="status"></p>
 </section>
 <section id="finish" hidden>
+        <details>
+          <summary>Use Claude Code on your computer</summary>
+          <p>Open an interactive session in a private local tab. Sign in directly with Anthropic. Workspace agents and automations cannot use this session.</p>
+          <p>From your checkout on macOS or Linux, install the local launcher once. Run it only in a trusted folder.</p>
+          <pre><code>npm --prefix tools/local-session ci --ignore-scripts --omit=optional
+node tools/local-session/start.mjs</code></pre>
+          <p>Open the private link printed in Terminal. Never share it. <a href="https://code.claude.com/docs/en/setup" target="_blank" rel="noreferrer">Install the official client ↗</a></p>
+        </details>
 <p>Sign in with the username <strong>owner</strong> and the password you just created. Your provider may charge for messages. AI answers can be wrong, incomplete, misleading or outdated. Check facts independently before relying on them.</p>
 <a id="chat" class="primary" href="http://127.0.0.1:3780/chat" rel="noreferrer">Open Chat →</a>
 </section>

@@ -1,0 +1,12 @@
+:root{color-scheme:light dark;--accent:light-dark(#5140bf,#b7afff);--muted:light-dark(#535865,#babcca);--surface:light-dark(#ecedf4,#292a33);font:16px/1.55 system-ui,sans-serif;color:light-dark(#1a1920,#edeef4);background:light-dark(#fafafd,#14151b)}
+body{margin:0}header,.actions{display:flex;align-items:center;gap:12px;flex-wrap:wrap}
+header{padding:20px clamp(16px,5vw,60px)}header span{color:var(--muted);font-size:.9rem}header button{margin-left:auto}
+main{width:min(680px,90vw);margin:9vh auto}h1{font-size:clamp(28px,5vw,42px);line-height:1.1;letter-spacing:-.04em}p{color:var(--muted)}
+#account,#notice{font-weight:550;color:var(--accent)}#help{font-size:.89rem}#api{margin-top:40px}
+button,textarea{background:var(--surface);color:inherit;border:0;border-radius:10px;padding:12px 18px;font:inherit}
+button{cursor:pointer;font-weight:570}button.primary{background:var(--accent);color:light-dark(white,#151326)}
+button:disabled{opacity:.55;cursor:wait}button:hover{filter:brightness(.93)}
+:focus-visible{outline:3px solid var(--accent);outline-offset:4px}
+textarea{box-sizing:border-box;width:100%;display:block;margin:6px 0 12px;resize:vertical}
+pre{white-space:pre-wrap;overflow-wrap:anywhere;font:inherit}
+body.active main{width:96vw;margin:0 auto}#screen{height:calc(100dvh - 145px);min-height:175px;background:#16171d;border-radius:12px;overflow:hidden;padding:10px}
