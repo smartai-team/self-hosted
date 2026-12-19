@@ -10,15 +10,15 @@ Use macOS or Linux, Node.js 22 or later, Python 3 and [the official Claude Code 
 npm --prefix tools/local-session ci --ignore-scripts --omit=optional
 ```
 
-Start a session from a folder you trust. Claude Code runs with your permissions in that folder. For a separate working directory, run the launcher using its absolute path from that directory. Avoid directories containing credentials or workspace databases.
+Start the launcher from your checkout. The official client runs with your permissions in a private project folder at `~/.sat-local-project`. Keep sensitive files out of it.
 
 ```sh
 node tools/local-session/start.mjs
 ```
 
-Open the single-use local link in a trusted browser on the same computer. Don't share the link, forward the port, put it behind a proxy or run it on a workspace server. The link expires in three minutes. If you are signed out, choose **Sign in with the official client**. Follow the prompts in Terminal and Anthropic’s browser flow. You can also run `claude auth login` directly. Use **Check again** after signing in.
+Open the single-use local link in a trusted browser on the same computer. Don't share the link, forward the port, put it behind a proxy or run it on a workspace server. Type the number from the tab into the Terminal that launched it. The link expires in three minutes. If you are signed out, choose **Sign in with the official client**. Follow the prompts in Terminal and Anthropic’s browser flow. You can also run `claude auth login` directly. Use **Check again** after signing in.
 
-Choose **Open interactive client** to use the installed app in a local browser terminal. Verify your account, project trust, tools and billing method in the client before proceeding. It uses the configuration and environment of your shell, including any API key already configured there. The terminal can access your local files and run commands. Never give someone else control of the tab. **End session** or Ctrl+C closes the launcher. Idle sessions expire after 15 minutes. Closing does not sign you out of Claude Code or remove its local history. Use the official client to manage those.
+Choose **Open interactive client** to use the installed app in a local browser terminal. Verify your account, project trust, tools and billing method in the client before proceeding. It uses your official client configuration. The launcher passes a minimal shell environment and keeps API mode separate. The terminal can access your local files and run commands. Never give someone else control of the tab. **End session** or Ctrl+C closes the launcher. Idle sessions expire after 15 minutes. A terminal that loses contact with its tab closes after 30 seconds. Closing does not sign you out of Claude Code or remove its local history. Use the official client to manage those.
 
 ## Optional API chat
 

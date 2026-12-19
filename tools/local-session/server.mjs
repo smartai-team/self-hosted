@@ -1,5 +1,5 @@
 import { createServer } from "node:http";
-import { randomBytes } from "node:crypto";
+import { randomBytes, randomInt } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { performance } from "node:perf_hooks";
 
@@ -12,21 +12,34 @@ const files = new Map([
   ["/license", ["text/plain", "node_modules/@xterm/xterm/LICENSE"]],
 ].map(([path, [type, name]]) => [path, [type, readFileSync(new URL(name, import.meta.url))]]));
 
-export function createPanel(client) {
+export function createPanel(client, {disconnectMs = 30000} = {}) {
+  const pairing = new AbortController();
+  let challenge, contact = Infinity, closing;
   const initial = randomBytes(32).toString("hex");
   let session, origin, busy = false, closed = false, child, abort, sequence = 0;
   let deadline = performance.now() + 180000;
   const reset = () => { deadline = performance.now() + 900000; };
   const close = () => {
-    if (closed) return;
+    if (closed) return closing;
     closed = true;
     clearInterval(timer);
+    pairing.abort();
     abort?.abort();
-    child?.kill();
     server.close();
-    server.closeAllConnections();
+    closing = (async () => {
+      const running = child;
+      if (!running || running.exitCode != null || running.signalCode != null) return true;
+      return new Promise(resolve => {
+        const grace = setTimeout(() => resolve(false), 3000);
+        running.once("exit", () => { clearTimeout(grace); resolve(true); });
+        running.kill();
+      });
+    })();
+    return closing;
   };
-  const timer = setInterval(() => { if (performance.now() >= deadline) close(); }, 1000);
+  const timer = setInterval(() => {
+    if (performance.now() >= Math.min(deadline, contact)) void close();
+  }, Math.min(1000, disconnectMs));
   timer.unref();
   async function serve(req, res) {
     res.setHeader("Cache-Control", "no-store");
@@ -50,12 +63,23 @@ export function createPanel(client) {
         !Number.isSafeInteger(length) || length < 0 || length > 16384 || req.headers["transfer-encoding"] ||
         req.headers["x-session"] !== (session || initial)) return fail();
     if (!session) {
-      if (req.url !== "/pair" || length !== 0) return fail();
+      if (req.url === "/pair" && !length && !challenge) {
+        challenge = String(randomInt(100000,1000000));
+        return reply(200, challenge);
+      }
+      if (req.url !== "/confirm" || length || !challenge || busy) return fail();
+      busy = true;
+      const accepted = await client.confirm(challenge, pairing.signal).catch(() => false);
+      busy = false;
+      if (!accepted || closed || res.destroyed || performance.now() >= deadline) {
+        void close();
+        return fail();
+      }
       session = randomBytes(32).toString("hex");
       reset();
       return reply(200, JSON.stringify({session, api: client.api}));
     }
-    if (req.url === "/end") { res.once("finish", close); return reply(204); }
+    if (req.url === "/end") return reply(await close() ? 204 : 503);
     if (busy) return reply(409);
     busy = true;
     try {
@@ -73,6 +97,7 @@ export function createPanel(client) {
       }
       if (req.url === "/terminal" && !child) {
         if (!await client.status() || closed) return reply(409);
+        contact = performance.now() + disconnectMs;
         child = client.terminal();
         child.once("exit", close);
         child.once("error", close);
@@ -84,6 +109,7 @@ export function createPanel(client) {
         if (req.headers["x-sequence"] !== String(sequence)) return reply(409);
         const rows = Number(req.headers["x-rows"]), cols = Number(req.headers["x-cols"]);
         if (![rows,cols].every(Number.isInteger) || rows < 8 || rows > 160 || cols < 32 || cols > 320) return fail();
+        contact = performance.now() + disconnectMs;
         sequence++;
         const size = Buffer.alloc(4);
         size.writeUInt16BE(rows, 0); size.writeUInt16BE(cols, 2);

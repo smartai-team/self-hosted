@@ -5,8 +5,8 @@ import { createPanel } from "./server.mjs";
 import { PassThrough } from "node:stream";
 import { EventEmitter } from "node:events";
 
-async function setup(t, props={}) {
-  const server = createPanel({status: async () => true, ...props});
+async function setup(t, props={}, options) {
+  const server = createPanel({status: async () => true, confirm: async () => true, ...props},options);
   t.after(server.close);
   const {origin, hash} = new URL(await server.listen());
   let secret = hash.slice(1);
@@ -16,7 +16,8 @@ async function setup(t, props={}) {
       origin, "x-session":secret, ...extra },
   });
   const pair = async () => {
-    const result = await (await send("pair")).json();
+    assert.match(await (await send("pair")).text(), /^\d{6}$/);
+    const result = await (await send("confirm")).json();
     secret = result.session;
     return result;
   };
@@ -45,7 +46,7 @@ test("no silent API billing in ordinary mode or terminal before login", async t 
 });
 test("one local terminal, ordered input and explicit stop", async t => {
   const child = Object.assign(new EventEmitter(), {stdio:[null,null,null,new PassThrough()],
-    stdin:new PassThrough(), stdout:new PassThrough(), kill(){ this.killed=true; }});
+    stdin:new PassThrough(), stdout:new PassThrough(), kill(){ this.killed=true; this.emit("exit"); }});
   const {send,pair}=await setup(t,{terminal:()=>child});
   await pair();
   assert.equal((await send("terminal")).status,204);
@@ -95,4 +96,24 @@ test("concurrent API submissions are refused and incomplete streams are visible"
   assert.equal((await send("ask",{},"second")).status,409);
   pending.resolve();
   assert.equal(await (await first).text(),'{"error":true}\n');
+});
+
+test("operator refusal never grants control",async t=>{
+  const {send}=await setup(t,{confirm:async()=>false});
+  assert.equal((await send("pair")).status,200);
+  assert.equal((await send("confirm")).status,403);
+});
+test("disconnect stops the terminal without an end request", async t=>{
+  const child = Object.assign(new EventEmitter(), {stdio:[null,null,null,new PassThrough()],
+    stdin:new PassThrough(),stdout:new PassThrough(),kill(){this.killed=true;this.emit("exit");}});
+  const {send,pair}=await setup(t,{terminal:()=>child},{disconnectMs:40});
+  await pair();
+  assert.equal((await send("terminal")).status,204);
+  await new Promise(resolve=>setTimeout(resolve,180));
+  assert.equal(child.killed,true);
+});
+test("no checkout or implicit developer secrets reach the interactive child",async()=>{
+  const {localOptions}=await import("./client.mjs");
+  assert.deepEqual(localOptions("/work",{HOME:"/user",ANTHROPIC_API_KEY:"fixture",OTHER_KEY:"fixture"}),
+    {cwd:"/work",env:{HOME:"/user"}});
 });

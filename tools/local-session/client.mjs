@@ -19,10 +19,19 @@ export async function executable(name) {
   throw new Error("Required executable missing: " + name);
 }
 
-export async function signedIn(binary) {
+// CLI account state remains in the official user configuration. Do not
+// automatically lend the child unrelated shell credentials or the SAT checkout.
+export function localOptions(directory, source = process.env) {
+  const names = ["HOME","USER","LOGNAME","PATH","LANG","LC_ALL","TMPDIR","SHELL",
+    "DISPLAY","WAYLAND_DISPLAY","XDG_RUNTIME_DIR","DBUS_SESSION_BUS_ADDRESS"];
+  const env = Object.fromEntries(names.filter(k => source[k]).map(k => [k, source[k]]));
+  return {cwd: directory, env};
+}
+
+export async function signedIn(binary, directory) {
   try {
     const result = await promisify(execFile)(binary, ["auth", "status", "--json"], {
-      timeout: 15_000, maxBuffer: 65536,
+      ...localOptions(directory), timeout: 15_000, maxBuffer: 65536,
     });
     return JSON.parse(result.stdout).loggedIn === true;
   } catch (error) {
@@ -31,18 +40,18 @@ export async function signedIn(binary) {
   }
 }
 
-export function login(binary) {
+export function login(binary, directory) {
   // The CLI controls the browser and any manual steps, directly on the tty.
-  const child = spawn(binary, ["auth", "login"], { stdio: "inherit" });
+  const child = spawn(binary, ["auth", "login"], { ...localOptions(directory), stdio: "inherit" });
   return { child, done: new Promise((resolve, reject) => {
     child.once("error", reject);
     child.once("exit", code => code === 0 ? resolve() : reject(new Error("Login cancelled")));
   }) };
 }
 
-export function terminal(python, binary) {
+export function terminal(python, binary, directory) {
   return spawn(python, ["-I", "-B", fileURLToPath(new URL("./terminal.py", import.meta.url)), binary], {
-    stdio: ["pipe", "pipe", "ignore", "pipe"],
+    ...localOptions(directory), stdio: ["pipe", "pipe", "ignore", "pipe"],
   });
 }
 

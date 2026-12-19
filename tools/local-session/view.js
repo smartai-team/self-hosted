@@ -8,7 +8,7 @@ const pause = ms => new Promise(resolve => setTimeout(resolve, ms));
 async function post(path, body = new Uint8Array(), headers = {}) {
   if (!session) throw Error();
   const response = await fetch("/" + path, {
-    method:"POST", credentials:"omit", redirect:"error", cache:"no-store",
+    method:"POST", keepalive:path === "end", credentials:"omit", redirect:"error", cache:"no-store",
     headers:{"Content-Type":"application/octet-stream", "X-Session":session, ...headers}, body,
   });
   if (!response.ok) throw Error();
@@ -17,13 +17,17 @@ async function post(path, body = new Uint8Array(), headers = {}) {
 function end() {
   if (ended) return;
   ended = true;
-  post("end").catch(() => {});
+  const stopped = post("end");
+  note("Ending session…");
   session = "";
   terminal?.dispose();
+  terminal = undefined;
+  el("screen").replaceChildren();
   document.body.classList.remove("active");
   for (const id of ["screen","setup","api","end"]) el(id).hidden = true;
   el("draft").value = el("answer").textContent = "";
-  note("Session closed. Run the local launcher to reconnect.");
+  stopped.then(() => note("Session closed. Run the local launcher to reconnect."))
+    .catch(() => note("Couldn’t confirm shutdown. Check Terminal and press Ctrl+C if the launcher is still running."));
 }
 el("end").onclick = end;
 window.addEventListener("pagehide", end);
@@ -120,11 +124,16 @@ document.querySelector("form").onsubmit = async event => {
 };
 async function start() {
   try {
-    const paired = await (await post("pair")).json();
+    const challenge = await (await post("pair")).text();
+    el("account").textContent = "To pair this tab, type " + challenge + " in the Terminal window that started this session.";
+    const paired = await (await post("confirm")).json();
     session = paired.session;
     el("end").hidden = false;
     el("api").hidden = !paired.api;
     await check(false);
-  } catch { end(); }
+  } catch {
+    el("account").textContent = "Pairing failed or expired. Restart the launcher in Terminal.";
+    session = "";
+  }
 }
 start();
