@@ -38,11 +38,25 @@ test("only one local tab can pair, foreign and stale requests cannot control it"
   assert.match(page.headers.get("content-security-policy"), /frame-ancestors 'none'/);
   assert.equal((await fetch(origin+"/start.mjs")).status,403);
 });
-test("no silent API billing in ordinary mode or terminal before login", async t => {
-  const {send,pair}=await setup(t,{status:async()=>false});
+test("a signed-out operator can use native sign-in without enabling API chat", async t => {
+  const child = Object.assign(new EventEmitter(), {stdio:[null,null,null,new PassThrough()],
+    stdin:new PassThrough(), stdout:new PassThrough(), kill(){ this.emit("exit"); }});
+  const {send,pair}=await setup(t,{status:async()=>false,terminal:()=>child});
   await pair();
-  assert.equal((await send("terminal")).status,409);
+  assert.equal((await send("terminal")).status,204);
   assert.equal((await send("ask",{},"hello")).status,403);
+});
+test("native credentials are selected only by the operator and remain scoped to the chosen provider", async () => {
+  const {localOptions} = await import("./client.mjs");
+  const fixture = {ANTHROPIC_API_KEY:"sk-ant-api03-fixture", AWS_PROFILE:"fixture",
+    CLOUD_ML_REGION:"test", ANTHROPIC_FOUNDRY_RESOURCE:"test", UNKNOWN:"private"};
+  assert.deepEqual(localOptions("/",fixture,"console").env, {ANTHROPIC_API_KEY:fixture.ANTHROPIC_API_KEY});
+  for (const [provider,key] of [["bedrock","AWS_PROFILE"],["vertex","CLOUD_ML_REGION"],["foundry","ANTHROPIC_FOUNDRY_RESOURCE"]]) {
+    assert.deepEqual(localOptions("/",fixture,provider).env,
+      {["CLAUDE_CODE_USE_"+provider.toUpperCase()]:"1", [key]:fixture[key]});
+  }
+  assert.throws(() => localOptions("/",{ANTHROPIC_API_KEY:"sk-ant-oat-fixture"},"console"));
+  assert.throws(() => localOptions("/",fixture,"other"));
 });
 test("one local terminal, ordered input and explicit stop", async t => {
   const child = Object.assign(new EventEmitter(), {stdio:[null,null,null,new PassThrough()],

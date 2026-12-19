@@ -18,7 +18,20 @@ node tools/local-session/start.mjs
 
 Open the single-use local link in a trusted browser on the same computer. Don't share the link, forward the port, put it behind a proxy or run it on a workspace server. Type the number from the tab into the Terminal that launched it. The link expires in three minutes. If you are signed out, choose **Sign in with the official client**. Follow the prompts in Terminal and Anthropic’s browser flow. You can also run `claude auth login` directly. Use **Check again** after signing in.
 
-Choose **Open interactive client** to use the installed app in a local browser terminal. Verify your account, project trust, tools and billing method in the client before proceeding. It uses your official client configuration. The launcher passes a minimal shell environment and keeps API mode separate. The terminal can access your local files and run commands. Never give someone else control of the tab. **End session** or Ctrl+C closes the launcher. Idle sessions expire after 15 minutes. A terminal that loses contact with its tab closes after 30 seconds. Closing does not sign you out of Claude Code or remove its local history. Use the official client to manage those.
+Choose **Open interactive client** even if you’re signed out. The installed app handles its own sign-in choices in the local browser terminal. You can also use the official client’s built-in settings and provider configuration on your computer. Verify your account, project trust, tools and billing method in the client before proceeding. It uses your official client configuration. The launcher passes a minimal shell environment and keeps API mode separate. The terminal can access your local files and run commands. Never give someone else control of the tab. **End session** or Ctrl+C closes the launcher. Idle sessions expire after 15 minutes. A terminal that loses contact with its tab closes after 30 seconds. Closing does not sign you out of Claude Code or remove its local history. Use the official client to manage those.
+
+## Using an existing provider in the interactive client
+
+By default, the launcher leaves shell keys out of the interactive client. To use your own existing provider configuration, choose one command below in Terminal. The installed client receives only the selected provider’s relevant shell configuration alongside its basic shell environment. Check your account inside the client before sending a message. Your chosen provider bills you directly. Never paste a key into the launcher page or put it on the command line.
+
+```sh
+node tools/local-session/start.mjs --native console
+node tools/local-session/start.mjs --native bedrock
+node tools/local-session/start.mjs --native vertex
+node tools/local-session/start.mjs --native foundry
+```
+
+Console uses your existing `ANTHROPIC_API_KEY`. For cloud providers, configure your own account using [the official authentication guide](https://code.claude.com/docs/en/authentication) first. These options leave SDK chat off.
 
 ## Optional API chat
 

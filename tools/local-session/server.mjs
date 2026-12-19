@@ -85,7 +85,7 @@ export function createPanel(client, {disconnectMs = 30000, shutdownMs = 3000} = 
       }
       session = randomBytes(32).toString("hex");
       reset();
-      return reply(200, JSON.stringify({session, api: client.api}));
+      return reply(200, JSON.stringify({session, api: client.api, provider: client.provider}));
     }
     if (req.url === "/end") return reply(await close() ? 204 : 503);
     if (busy) return reply(409);
@@ -104,7 +104,7 @@ export function createPanel(client, {disconnectMs = 30000, shutdownMs = 3000} = 
         return reply(200, JSON.stringify(await client.status()));
       }
       if (req.url === "/terminal" && !child) {
-        if (!await client.status() || closed) return reply(409);
+        // The installed client owns first sign-in and all native provider choices.
         contact = performance.now() + disconnectMs;
         child = client.terminal();
         child.once("exit", close);

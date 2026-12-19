@@ -2,7 +2,7 @@ import { createInterface } from "node:readline/promises";
 import { mkdir, mkdtemp, rm, lstat, realpath } from "node:fs/promises";
 import { homedir, tmpdir } from "node:os";
 import { join } from "node:path";
-import { executable, login, signedIn, terminal, streamReply, chatOptions } from "./client.mjs";
+import { executable, localOptions, login, signedIn, terminal, streamReply, chatOptions } from "./client.mjs";
 import { createPanel } from "./server.mjs";
 
 if (!process.stdin.isTTY || !process.stdout.isTTY || process.platform === "win32") {
@@ -12,7 +12,11 @@ if (!process.stdin.isTTY || !process.stdout.isTTY || process.platform === "win32
 const binary = await executable("claude");
 const python = await executable("python3");
 const api = process.argv[2] === "--api";
-if (process.argv.length !== (api ? 3 : 2)) throw new Error("Usage: node start.mjs [--api]");
+const native = process.argv[2] === "--native";
+if (process.argv.length !== (native ? 4 : api ? 3 : 2)) {
+  throw new Error("Usage: node start.mjs [--api | --native console|bedrock|vertex|foundry]");
+}
+const provider = native ? process.argv[3] : "default";
 const key = api ? process.env.ANTHROPIC_API_KEY : undefined;
 if (api) chatOptions(binary, "", key, new AbortController());
 const directory = join(await realpath(homedir()), ".sat-local-project");
@@ -21,7 +25,10 @@ const folder = await lstat(directory);
 if (!folder.isDirectory() || folder.uid !== process.getuid() || (folder.mode & 0o077)) {
   throw new Error("Use a private local project folder owned by your account.");
 }
+localOptions(directory, process.env, provider);
+if (native) console.log("Native client provider:", provider, "– check your provider account and charges before use.");
 const panel = createPanel({
+  provider,
   async confirm(challenge, signal) {
     const consoleInput = createInterface({input:process.stdin, output:process.stdout});
     try {
@@ -30,9 +37,9 @@ const panel = createPanel({
     } finally { consoleInput.close(); }
   },
   api,
-  status: () => signedIn(binary, directory),
-  login: () => login(binary, directory),
-  terminal: () => terminal(python, binary, directory),
+  status: () => signedIn(binary, directory, provider),
+  login: () => login(binary, directory, provider),
+  terminal: () => terminal(python, binary, directory, provider),
   async ask(prompt, abort, send) {
     const {query} = await import("@anthropic-ai/claude-agent-sdk");
     const dir = await mkdtemp(join(tmpdir(), "local-client-"));

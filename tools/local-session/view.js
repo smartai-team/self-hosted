@@ -41,12 +41,13 @@ async function check(login) {
   el("account").textContent = login ? "Finish sign-in in Terminal and your browser." : "Checking…";
   try {
     const ready = await (await post(login ? "login" : "status")).json();
-    el("open").hidden = !ready;
+    el("open").hidden = false;
     el("login").hidden = ready;
     el("refresh").hidden = ready;
-    el("account").textContent = ready ? "Your local client is signed in." : "Sign in to continue.";
+    el("account").textContent = ready ? "Your local client is signed in." : "Choose a sign-in method inside the interactive client or sign in from Terminal.";
   } catch {
     el("account").textContent = "Couldn’t confirm sign-in. Check Terminal and try again.";
+    el("open").hidden = false;
     el("refresh").hidden = false;
   } finally { busy(false); }
 }
@@ -135,6 +136,10 @@ async function start() {
     session = paired.session;
     el("end").hidden = false;
     el("api").hidden = !paired.api;
+    if (paired.provider && paired.provider !== "default") {
+      el("help").textContent = "Native provider selected in Terminal: " + paired.provider +
+        ". Your provider bills you directly. Verify the active account inside the client.";
+    }
     await check(false);
   } catch {
     el("account").textContent = "Pairing failed or expired. Restart the launcher in Terminal.";

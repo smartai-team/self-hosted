@@ -21,17 +21,35 @@ export async function executable(name) {
 
 // CLI account state remains in the official user configuration. Do not
 // automatically lend the child unrelated shell credentials or the SAT checkout.
-export function localOptions(directory, source = process.env) {
+// Only the operator can opt in at launch. The browser has no selector and
+// cannot supply settings. The official binary uses its own local config too.
+const providers = new Map([
+  ["default", []],
+  ["console", ["ANTHROPIC_API_KEY"]],
+  ["bedrock", ["AWS_PROFILE", "AWS_REGION", "AWS_DEFAULT_REGION", "AWS_CONFIG_FILE", "AWS_SHARED_CREDENTIALS_FILE", "AWS_BEARER_TOKEN_BEDROCK", "AWS_ACCESS_KEY_ID", "AWS_SECRET_ACCESS_KEY", "AWS_SESSION_TOKEN"]],
+  ["vertex", ["ANTHROPIC_VERTEX_PROJECT_ID", "CLOUD_ML_REGION", "GOOGLE_APPLICATION_CREDENTIALS", "GOOGLE_CLOUD_PROJECT"]],
+  ["foundry", ["ANTHROPIC_FOUNDRY_RESOURCE", "ANTHROPIC_FOUNDRY_BASE_URL", "ANTHROPIC_FOUNDRY_API_KEY", "ANTHROPIC_FOUNDRY_AUTH_TOKEN", "AZURE_TENANT_ID", "AZURE_CLIENT_ID", "AZURE_CLIENT_SECRET"]],
+]);
+
+export function localOptions(directory, source = process.env, provider = "default") {
+  if (!providers.has(provider)) throw Error("Unknown native provider");
+  if (provider === "console" && !/^sk-ant-api[\w-]+$/.test(source.ANTHROPIC_API_KEY ?? "")) {
+    throw Error("Set your Anthropic API key in Terminal before selecting Console.");
+  }
   const names = ["HOME","USER","LOGNAME","PATH","LANG","LC_ALL","TMPDIR","SHELL",
     "DISPLAY","WAYLAND_DISPLAY","XDG_RUNTIME_DIR","DBUS_SESSION_BUS_ADDRESS"];
+  names.push(...providers.get(provider));
   const env = Object.fromEntries(names.filter(k => source[k]).map(k => [k, source[k]]));
+  if (["bedrock", "vertex", "foundry"].includes(provider)) {
+    env["CLAUDE_CODE_USE_" + provider.toUpperCase()] = "1";
+  }
   return {cwd: directory, env};
 }
 
-export async function signedIn(binary, directory) {
+export async function signedIn(binary, directory, provider) {
   try {
     const result = await promisify(execFile)(binary, ["auth", "status", "--json"], {
-      ...localOptions(directory), timeout: 15_000, maxBuffer: 65536,
+      ...localOptions(directory, process.env, provider), timeout: 15_000, maxBuffer: 65536,
     });
     return JSON.parse(result.stdout).loggedIn === true;
   } catch (error) {
@@ -40,18 +58,18 @@ export async function signedIn(binary, directory) {
   }
 }
 
-export function login(binary, directory) {
+export function login(binary, directory, provider) {
   // The CLI controls the browser and any manual steps, directly on the tty.
-  const child = spawn(binary, ["auth", "login"], { ...localOptions(directory), stdio: "inherit" });
+  const child = spawn(binary, ["auth", "login"], { ...localOptions(directory, process.env, provider), stdio: "inherit" });
   return { child, done: new Promise((resolve, reject) => {
     child.once("error", reject);
     child.once("exit", code => code === 0 ? resolve() : reject(new Error("Login cancelled")));
   }) };
 }
 
-export function terminal(python, binary, directory) {
+export function terminal(python, binary, directory, provider) {
   return spawn(python, ["-I", "-B", fileURLToPath(new URL("./terminal.py", import.meta.url)), binary], {
-    ...localOptions(directory), stdio: ["pipe", "pipe", "ignore", "pipe"],
+    ...localOptions(directory, process.env, provider), stdio: ["pipe", "pipe", "ignore", "pipe"],
   });
 }
 
