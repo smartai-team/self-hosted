@@ -117,3 +117,26 @@ test("no checkout or implicit developer secrets reach the interactive child",asy
   assert.deepEqual(localOptions("/work",{HOME:"/user",ANTHROPIC_API_KEY:"fixture",OTHER_KEY:"fixture"}),
     {cwd:"/work",env:{HOME:"/user"}});
 });
+
+for (const cleanup of ["completed", "stalled", "failed"]) {
+  test("end waits for SDK cleanup: " + cleanup, async t => {
+    const started = Promise.withResolvers(), cancelled = Promise.withResolvers(), release = Promise.withResolvers();
+    const {send, pair} = await setup(t, {api:true, async ask(_, control) {
+      control.signal.addEventListener("abort", cancelled.resolve, {once:true});
+      started.resolve();
+      await release.promise;
+      if (cleanup === "failed") throw Error("cleanup failed");
+    }}, {shutdownMs:cleanup === "stalled" ? 50 : 3000});
+    await pair();
+    const pending = send("ask", {}, "test message");
+    await started.promise;
+    let acknowledged = false;
+    const end = send("end").then(res => { acknowledged = true; return res.status; });
+    await cancelled.promise;
+    await new Promise(resolve => setTimeout(resolve, 10));
+    assert.equal(acknowledged, false);
+    if (cleanup !== "stalled") release.resolve();
+    try { assert.equal(await end, cleanup === "completed" ? 204 : 503); }
+    finally { release.resolve(); await (await pending).text(); }
+  });
+}

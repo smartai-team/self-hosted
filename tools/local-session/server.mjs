@@ -12,9 +12,9 @@ const files = new Map([
   ["/license", ["text/plain", "node_modules/@xterm/xterm/LICENSE"]],
 ].map(([path, [type, name]]) => [path, [type, readFileSync(new URL(name, import.meta.url))]]));
 
-export function createPanel(client, {disconnectMs = 30000} = {}) {
+export function createPanel(client, {disconnectMs = 30000, shutdownMs = 3000} = {}) {
   const pairing = new AbortController();
-  let challenge, contact = Infinity, closing;
+  let activeRequest, challenge, contact = Infinity, closing;
   const initial = randomBytes(32).toString("hex");
   let session, origin, busy = false, closed = false, child, abort, sequence = 0;
   let deadline = performance.now() + 180000;
@@ -27,6 +27,14 @@ export function createPanel(client, {disconnectMs = 30000} = {}) {
     abort?.abort();
     server.close();
     closing = (async () => {
+      if (activeRequest) {
+        // The SDK may still be releasing its process and private directory.
+        // Aborting is only a request, not confirmation of shutdown.
+        return new Promise(resolve => {
+          const timer = setTimeout(() => resolve(false), shutdownMs);
+          activeRequest.then(ok => { clearTimeout(timer); resolve(ok); });
+        });
+      }
       const running = child;
       if (!running || running.exitCode != null || running.signalCode != null) return true;
       return new Promise(resolve => {
@@ -127,11 +135,14 @@ export function createPanel(client, {disconnectMs = 30000} = {}) {
         res.once("close", () => control.abort());
         res.writeHead(200, {"Content-Type":"application/x-ndjson"});
         try {
-          await client.ask(body.toString(), control, obj => res.write(JSON.stringify(obj)+"\n"));
+          const request = client.ask(body.toString(), control, obj => res.write(JSON.stringify(obj)+"\n"));
+          activeRequest = request.then(() => true, () => false);
+          await request;
         } catch {
           res.write('{"error":true}\n');
         } finally {
           clearTimeout(timeout);
+          activeRequest = null;
           abort = null;
           res.end();
         }

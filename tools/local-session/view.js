@@ -57,6 +57,7 @@ el("open").onclick = async () => {
   busy(true);
   try {
     await post("terminal");
+    if (ended) return;
     el("api").hidden = el("setup").hidden = true;
     document.body.classList.add("active");
     const box = el("screen"), queue = [];
@@ -101,6 +102,7 @@ document.querySelector("form").onsubmit = async event => {
     let buffer = "", complete = false;
     while (!ended) {
       const {done, value} = await reader.read();
+      if (ended) return;
       if (done) break;
       buffer += value;
       const lines = buffer.split("\n");
@@ -115,18 +117,21 @@ document.querySelector("form").onsubmit = async event => {
         }
       }
     }
+    if (ended) return;
     if (!complete || buffer) throw Error();
     draft.value = "";
     note("Reply complete.");
   } catch {
     if (!ended) note("Couldn’t confirm completion. Check usage before sending again.");
-  } finally { busy(false); draft.disabled = false; }
+  } finally { if (!ended) { busy(false); draft.disabled = false; } }
 };
 async function start() {
   try {
     const challenge = await (await post("pair")).text();
+    if (ended) return;
     el("account").textContent = "To pair this tab, type " + challenge + " in the Terminal window that started this session.";
     const paired = await (await post("confirm")).json();
+    if (ended) return;
     session = paired.session;
     el("end").hidden = false;
     el("api").hidden = !paired.api;
